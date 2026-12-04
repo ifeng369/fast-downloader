@@ -157,30 +157,32 @@ class MePage extends StatelessWidget {
                 icon: Icons.bolt_rounded,
                 onClick: () => _editXunleiConnections(context, app)),
             const MiuixHorizontalDivider(),
-            arrowPref(
-                title: '123下载线程',
-                summary: '单任务最大 ${app.netdisk123Connections} 线程',
+                        arrowPref(
+                title: '123网盘线程',
+                summary: '默认每文件 ${app.netdisk123Connections} 线程',
                 icon: Icons.cloud_upload_rounded,
                 onClick: () => _editNetdisk123Connections(context, app)),
-
-            MiuixBasicComponent(
+            const MiuixHorizontalDivider(),
+            arrowPref(
                 title: '移动云盘线程',
-                summary: '每个文件 ${app.c139Connections} 线程',
-                trailing: const MiuixIcon(MiuixIcons.chevronForward),
+                summary: '默认每文件 ${app.c139Connections} 线程',
+                icon: Icons.sim_card_download_rounded,
                 onClick: () => _editC139Connections(context, app)),
-            MiuixBasicComponent(
+            const MiuixHorizontalDivider(),
+            arrowPref(
                 title: '阿里云盘线程',
-                summary: '每个文件 ${app.aliyunConnections} 线程',
-                trailing: const MiuixIcon(MiuixIcons.chevronForward),
+                summary: '默认每文件 ${app.aliyunConnections} 线程',
+                icon: Icons.cloud_queue_rounded,
                 onClick: () => _editAliyunConnections(context, app)),
-            MiuixBasicComponent(
+            const MiuixHorizontalDivider(),
+            arrowPref(
                 title: '天翼云盘线程',
-                summary: '每个文件 ${app.tianyiConnections} 线程',
-                trailing: const MiuixIcon(MiuixIcons.chevronForward),
+                summary: '默认每文件 ${app.tianyiConnections} 线程',
+                icon: Icons.cloud_circle_outlined,
                 onClick: () => _editTianyiConnections(context, app)),
             const MiuixHorizontalDivider(),
             arrowPref(
-                title: 'UC 下载线程',
+                title: 'UC 网盘线程',下载线程',
                 summary: '单任务最大 ${app.ucConnections} 线程',
                 icon: Icons.cloud_done_rounded,
                 onClick: () => _editUcConnections(context, app)),
@@ -416,37 +418,37 @@ class MePage extends StatelessWidget {
 
 
   void _editC139Connections(BuildContext context, AppState app) {
-    _pickFromList(
+    final options = [8, 16, 32, 64];
+    _showThreadPicker(
       context,
-      app: app,
       title: '移动云盘线程',
-      values: const [1, 4, 8, 16, 32, 64],
+      options: options,
       current: app.c139Connections,
-      label: (n) => '$n 线程',
+      unit: '线程',
       onPick: (n) => app.setC139Connections(n),
     );
   }
 
   void _editAliyunConnections(BuildContext context, AppState app) {
-    _pickFromList(
+    final options = [1, 4, 8, 16, 32];
+    _showThreadPicker(
       context,
-      app: app,
       title: '阿里云盘线程',
-      values: const [1, 4, 8, 16, 32],
+      options: options,
       current: app.aliyunConnections,
-      label: (n) => '$n 线程',
+      unit: '线程',
       onPick: (n) => app.setAliyunConnections(n),
     );
   }
 
   void _editTianyiConnections(BuildContext context, AppState app) {
-    _pickFromList(
+    final options = [1, 4, 8, 16, 32];
+    _showThreadPicker(
       context,
-      app: app,
       title: '天翼云盘线程',
-      values: const [1, 4, 8, 16, 32],
+      options: options,
       current: app.tianyiConnections,
-      label: (n) => '$n 线程',
+      unit: '线程',
       onPick: (n) => app.setTianyiConnections(n),
     );
   }

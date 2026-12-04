@@ -5,6 +5,7 @@ import 'package:flutter_miuix/miuix.dart';
 
 import '../../api/aliyun_client.dart';
 import '../../api/c139_client.dart';
+import '../../api/tianyi_client.dart';
 import '../../api/netdisk123_client.dart';
 import '../../api/uc_client.dart';
 import '../../api/uc_models.dart';
@@ -12,6 +13,7 @@ import '../../api/xunlei_client.dart';
 import '../../state/aliyun_state.dart';
 import '../../state/app_state.dart';
 import '../../state/c139_state.dart';
+import '../../state/tianyi_state.dart';
 import '../../state/download_manager.dart';
 import '../../state/download_service.dart';
 import '../../state/netdisk123_state.dart';
@@ -27,6 +29,7 @@ import '../../widgets/miuix_common.dart';
 import '../../widgets/netdisk_logo.dart';
 import 'aliyun_drive_page.dart';
 import 'c139_drive_page.dart';
+import 'tianyi_drive_page.dart';
 import 'netdisk123_drive_page.dart';
 import 'uc_drive_page.dart';
 import 'xunlei_drive_page.dart';
@@ -133,6 +136,18 @@ class _OtherSearchPageState extends State<OtherSearchPage> {
         case NetdiskProvider.c139:
           final c139Files = await C139State.I.client.searchFiles(keyword);
           results = c139Files
+              .map((f) => _SearchEntry(
+                    id: f.id,
+                    name: f.name,
+                    isDir: f.isDir,
+                    size: f.size,
+                  ))
+              .toList();
+          break;
+
+        case NetdiskProvider.tianyi:
+          final tianyiFiles = await TianyiState.I.client.searchFiles(keyword);
+          results = tianyiFiles
               .map((f) => _SearchEntry(
                     id: f.id,
                     name: f.name,

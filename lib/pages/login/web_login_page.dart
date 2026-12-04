@@ -14,8 +14,11 @@ import '../../core/web_cookies.dart';
 import '../../state/app_state.dart';
 import '../../state/netdisk123_state.dart';
 import '../../state/uc_state.dart';
+import '../../state/aliyun_state.dart';
+import '../../state/c139_state.dart';
+import '../../state/tianyi_state.dart';
 
-enum WebLoginProvider { quark, uc, netdisk123 }
+enum WebLoginProvider { quark, uc, netdisk123, c139, aliyun, tianyi }
 
 const _desktopUa =
     'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '
@@ -52,9 +55,13 @@ class _WebLoginPageState extends State<WebLoginPage> {
 
   bool get _isUc => widget.provider == WebLoginProvider.uc;
   bool get _isPan123 => widget.provider == WebLoginProvider.netdisk123;
+  bool get _isC139 => widget.provider == WebLoginProvider.c139;
+  bool get _isAliyun => widget.provider == WebLoginProvider.aliyun;
+  bool get _isTianyi => widget.provider == WebLoginProvider.tianyi;
+  bool get _useStorageToken => _isPan123 || _isAliyun;
 
   /// 夸克/UC 走 cookie；123 的登录态是页面里的 token
-  bool get _useCookie => !_isPan123;
+  bool get _useCookie => !_useStorageToken;
 
   String get _title => switch (widget.provider) {
     WebLoginProvider.quark => '登录夸克网盘',
@@ -76,7 +83,13 @@ class _WebLoginPageState extends State<WebLoginPage> {
   };
 
   /// 登录态 cookie 名（夸克/UC 都是 Alibaba 系，均用 __pus）
-  String get _sessionCookie => '__pus';
+  String? get _sessionCookie => switch (widget.provider) {
+        WebLoginProvider.quark => '__puus',
+        WebLoginProvider.uc => '__pus',
+        WebLoginProvider.c139 => 'authorization',
+        WebLoginProvider.tianyi => 'COOKIE_LOGIN_USER',
+        _ => null,
+      };
 
   List<String> get _cookieHosts => switch (widget.provider) {
     WebLoginProvider.uc => ['https://drive.uc.cn', 'https://pc-api.uc.cn'],
@@ -245,19 +258,23 @@ class _WebLoginPageState extends State<WebLoginPage> {
     final map = <String, dynamic>{..._decode(await _readStorage())};
     if (_isPan123) {
       if ((map['token'] ?? '').toString().isEmpty) {
-        // 登录中心只把 token 写进 cookie；www 页面才会回填 localStorage.authorToken
         final sso = _cookieValue(await _readCookieHeader(), 'sso-token');
         if (sso.isNotEmpty) map['token'] = sso;
       }
       if ((map['token'] ?? '').toString().isEmpty) return '';
       return jsonEncode(map);
     }
+    if (_isAliyun) {
+      final token = (map['token'] ?? '').toString().trim();
+      if (token.isEmpty) return '';
+      return token;
+    }
     return '';
   }
 
   /// 在页面里读 token（迅雷/123），返回页面脚本给出的 JSON 字符串
   Future<String> _readStorage() async {
-    if (_useCookie) return '';
+    if (!_useStorageToken) return '';
     try {
       if (!kIsWeb && Platform.isWindows) {
         final value = await _winController?.executeScript(_storageScript);
