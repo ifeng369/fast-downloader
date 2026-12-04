@@ -25,6 +25,9 @@ class FlutterWindow : public Win32Window {
   explicit FlutterWindow(const flutter::DartProject& project);
   virtual ~FlutterWindow();
 
+  // Maximize the window when the first Flutter frame is shown.
+  void SetStartMaximized(bool maximized) { start_maximized_ = maximized; }
+
  protected:
   // Win32Window:
   bool OnCreate() override;
@@ -47,6 +50,9 @@ class FlutterWindow : public Win32Window {
 
   // 托盘图标是否已成功添加（失败时最小化回退到任务栏）。
   bool tray_added_ = false;
+
+  // 上次退出时窗口处于最大化状态，首帧显示后再最大化，避免启动闪白。
+  bool start_maximized_ = false;
 
   // 托盘回调消息号（WM_APP + 1）。
   static constexpr UINT kTrayCallbackMessage = WM_APP + 1;

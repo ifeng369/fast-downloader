@@ -7,6 +7,7 @@
 
 #include "flutter/generated_plugin_registrant.h"
 #include "resource.h"
+#include "window_state.h"
 
 FlutterWindow::FlutterWindow(const flutter::DartProject& project)
     : project_(project) {}
@@ -59,7 +60,8 @@ bool FlutterWindow::OnCreate() {
           }
           result->Success();
         } else if (method == "exit") {
-          // 真正退出：先回包再销毁窗口（销毁后通道失效，不能再回包）
+          // 真正退出：先保存窗口位置/大小，再回包销毁窗口
+          SaveWindowPlacement(GetHandle());
           result->Success();
           DestroyWindow(GetHandle());
           return;
@@ -88,6 +90,9 @@ bool FlutterWindow::OnCreate() {
   }
 
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
+    if (start_maximized_) {
+      ShowWindow(GetHandle(), SW_MAXIMIZE);
+    }
     this->Show();
   });
 
@@ -138,6 +143,19 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
   }
 
   switch (message) {
+    case WM_DESTROY:
+      // 兜底：任何销毁路径都记录最后一次窗口位置/大小。
+      SaveWindowPlacement(hwnd);
+      break;
+    case WM_EXITSIZEMOVE:
+      // 用户拖动或缩放结束后立即记录，避免异常退出时丢失本次调整。
+      SaveWindowPlacement(hwnd);
+      break;
+    case WM_ENDSESSION:
+      if (wparam) {
+        SaveWindowPlacement(hwnd);
+      }
+      break;
     case WM_TIMER:
       // 托盘退出兜底：Dart 迟迟不回调 exit 时强制关窗
       if (wparam == kExitFallbackTimerId) {
@@ -184,6 +202,7 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
     case WM_CLOSE:
       // 不直接关闭：交给 Dart 端按用户设置决定「最小化」还是「退出」。
       // Dart 端通过 quarklite.com/window 通道调用 minimize / exit。
+      SaveWindowPlacement(hwnd);
       if (window_channel_ != nullptr) {
         window_channel_->InvokeMethod("onCloseRequested", nullptr);
         return 0;
@@ -211,6 +230,7 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
           if (cmd == 1) {
             RestoreFromTray();
           } else if (cmd == 2) {
+            SaveWindowPlacement(hwnd);
             if (tray_added_) {
               Shell_NotifyIconW(NIM_DELETE, &tray_icon_);
               tray_added_ = false;

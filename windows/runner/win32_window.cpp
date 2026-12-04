@@ -149,8 +149,31 @@ bool Win32Window::Create(const std::wstring& title,
   return OnCreate();
 }
 
+bool Win32Window::CreateWithBounds(const std::wstring& title,
+                                   const RECT& bounds) {
+  Destroy();
+
+  const wchar_t* window_class =
+      WindowClassRegistrar::GetInstance()->GetWindowClass();
+
+  HWND window = CreateWindow(
+      window_class, title.c_str(), WS_OVERLAPPEDWINDOW, bounds.left,
+      bounds.top, bounds.right - bounds.left, bounds.bottom - bounds.top,
+      nullptr, nullptr, GetModuleHandle(nullptr), this);
+
+  if (!window) {
+    return false;
+  }
+
+  UpdateTheme(window);
+
+  return OnCreate();
+}
+
 bool Win32Window::Show() {
-  return ShowWindow(window_handle_, SW_SHOWNORMAL);
+  // SW_SHOW preserves the current state, including a maximized window restored
+  // from the saved placement. SW_SHOWNORMAL would undo that state.
+  return ShowWindow(window_handle_, SW_SHOW);
 }
 
 // static

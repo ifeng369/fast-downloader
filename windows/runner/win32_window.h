@@ -13,9 +13,9 @@
 class Win32Window {
  public:
   struct Point {
-    unsigned int x;
-    unsigned int y;
-    Point(unsigned int x, unsigned int y) : x(x), y(y) {}
+    int x;
+    int y;
+    Point(int x, int y) : x(x), y(y) {}
   };
 
   struct Size {
@@ -35,6 +35,10 @@ class Win32Window {
   // as appropriate for the default monitor. The window is invisible until
   // |Show| is called. Returns true if the window was created successfully.
   bool Create(const std::wstring& title, const Point& origin, const Size& size);
+
+  // Creates a win32 window using an exact physical-pixel rectangle. Used to
+  // restore a saved placement without losing precision across DPI scales.
+  bool CreateWithBounds(const std::wstring& title, const RECT& bounds);
 
   // Show the current window. Returns true if the window was successfully shown.
   bool Show();
