@@ -74,9 +74,31 @@ class _DownloadsPageState extends State<DownloadsPage>
             child: CustomScrollView(
               slivers: <Widget>[
                 SliverAppBar.large(
-                  title: Text(_selectMode ? '批量操作' : '下载管理'),
-                  backgroundColor: Theme.of(context).colorScheme.surface,
-                  foregroundColor: colors.onSurfaceContainer,
+                  title: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      Text(_selectMode ? '批量操作' : '下载管理'),
+                      if (!_selectMode) ...<Widget>[
+                        const SizedBox(width: 8),
+                        TextButton(
+                          onPressed: () async {
+                            final dm = DownloadManager.I;
+                            await dm.pauseAllActive();
+                            _toast('已全部暂停');
+                          },
+                          child: const Text('全部暂停'),
+                        ),
+                        TextButton(
+                          onPressed: () => _clearCompleted(),
+                          child: const Text('清除已完成'),
+                        ),
+                      ],
+                    ],
+                  ),
+                  backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+                   foregroundColor: colors.onSurfaceContainer,
+                   surfaceTintColor: Colors.transparent,
+                   scrolledUnderElevation: 0,
                   actions: <Widget>[
                     if (_selectMode) ...[
                       TextButton(
@@ -103,10 +125,6 @@ class _DownloadsPageState extends State<DownloadsPage>
                           onPressed: _retryEngine,
                           icon: const Icon(Icons.error_outline, color: AppColors.red),
                         ),
-                      IconButton(
-                        onPressed: () => _showActionsMenu(dm),
-                        icon: const Icon(Icons.more_horiz_rounded),
-                      ),
                     ],
                   ],
                 ),
@@ -195,6 +213,69 @@ class _DownloadsPageState extends State<DownloadsPage>
           _toast(r.$2 ? '已清除任务并删除文件' : '已清除已完成任务');
       }
     });
+  }
+
+  Future<void> _clearCompleted() async {
+    final dm = DownloadManager.I;
+    final doneCount = dm.byStatus(GopeedStatus.done).length;
+    if (doneCount == 0) {
+      _toast('没有已完成的任务');
+      return;
+    }
+    final r = await confirmMiuixCheck(
+      context,
+      title: '清除已完成',
+      content: '将清除 $doneCount 个已完成任务。',
+      checkText: '同时删除已下载的文件',
+      checkInitial: false,
+      confirmText: '清除',
+      danger: true,
+    );
+    if (r.$1 != true || !mounted) return;
+    await dm.clearDone(deleteFile: r.$2);
+    _toast(r.$2 ? '已清除任务并删除文件' : '已清除已完成任务');
+  }
+
+  Future<void> _clearCompleted() async {
+    final dm = DownloadManager.I;
+    final doneCount = dm.byStatus(GopeedStatus.done).length;
+    if (doneCount == 0) {
+      _toast('没有已完成的任务');
+      return;
+    }
+    final r = await confirmMiuixCheck(
+      context,
+      title: '清除已完成',
+      content: '将清除 $doneCount 个已完成任务。',
+      checkText: '同时删除已下载的文件',
+      checkInitial: false,
+      confirmText: '清除',
+      danger: true,
+    );
+    if (r.$1 != true || !mounted) return;
+    await dm.clearDone(deleteFile: r.$2);
+    _toast(r.$2 ? '已清除任务并删除文件' : '已清除已完成任务');
+  }
+
+  Future<void> _clearCompleted() async {
+    final dm = DownloadManager.I;
+    final doneCount = dm.byStatus(GopeedStatus.done).length;
+    if (doneCount == 0) {
+      _toast('没有已完成的任务');
+      return;
+    }
+    final r = await confirmMiuixCheck(
+      context,
+      title: '清除已完成',
+      content: '将清除 $doneCount 个已完成任务。',
+      checkText: '同时删除已下载的文件',
+      checkInitial: false,
+      confirmText: '清除',
+      danger: true,
+    );
+    if (r.$1 != true || !mounted) return;
+    await dm.clearDone(deleteFile: r.$2);
+    _toast(r.$2 ? '已清除任务并删除文件' : '已清除已完成任务');
   }
 
   Widget _buildFilterChip(int index, String label, int count) {

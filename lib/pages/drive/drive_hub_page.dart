@@ -33,8 +33,10 @@ class DriveHubPage extends StatelessWidget {
             slivers: <Widget>[
               SliverAppBar.large(
                 title: const Text('网盘'),
-                backgroundColor: Theme.of(context).colorScheme.surface,
-                foregroundColor: colors.onSurfaceContainer,
+                backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+                   foregroundColor: colors.onSurfaceContainer,
+                   surfaceTintColor: Colors.transparent,
+                   scrolledUnderElevation: 0,
               ),
               SliverPadding(
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),

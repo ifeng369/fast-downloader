@@ -355,15 +355,21 @@ class _ParsePageState extends State<ParsePage> {
         child: CustomScrollView(
           slivers: <Widget>[
             SliverAppBar.large(
-              title: const Text('解析'),
-              backgroundColor: Theme.of(context).colorScheme.surface,
-              foregroundColor: colors.onSurfaceContainer,
-              actions: <Widget>[
-                IconButton(
-                  onPressed: () => _showHistory(),
-                  icon: const Icon(Icons.history_rounded),
-                ),
-              ],
+              title: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  const Text('解析'),
+                  const SizedBox(width: 8),
+                  IconButton(
+                    onPressed: () => _showHistory(),
+                    icon: const Icon(Icons.history_rounded),
+                  ),
+                ],
+              ),
+              backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+                   foregroundColor: colors.onSurfaceContainer,
+                   surfaceTintColor: Colors.transparent,
+                   scrolledUnderElevation: 0,
             ),
             SliverToBoxAdapter(
               child: Padding(

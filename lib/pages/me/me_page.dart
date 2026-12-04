@@ -35,8 +35,10 @@ class MePage extends StatelessWidget {
             slivers: <Widget>[
               SliverAppBar.large(
                 title: const Text('我的'),
-                backgroundColor: Theme.of(context).colorScheme.surface,
-                foregroundColor: colors.onSurfaceContainer,
+                backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+                   foregroundColor: colors.onSurfaceContainer,
+                   surfaceTintColor: Colors.transparent,
+                   scrolledUnderElevation: 0,
               ),
               SliverPadding(
                 padding: const EdgeInsets.fromLTRB(16, 16, 16, 48),
