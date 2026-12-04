@@ -65,6 +65,12 @@ class DownloadManager extends ChangeNotifier {
       tasks
         ..clear()
         ..addAll(list);
+      // 下载管理默认按创建时间倒序排列，最新任务在最前
+      tasks.sort((a, b) {
+        final byTime = b.createdAt.compareTo(a.createdAt);
+        if (byTime != 0) return byTime;
+        return b.id.compareTo(a.id);
+      });
       _failed = false;
       engineError = null;
       notifyListeners();
