@@ -380,22 +380,29 @@ class _RootPageState extends State<RootPage> {
                   const _WindowsStatusCorner(bottom: 12),
               ],
             ),
-            bottomNavigationBar: NavigationBar(
-              selectedIndex: _index,
-              onDestinationSelected: (i) {
-                if (i != _index) MiuixToast.dismiss();
-                setState(() => _index = i);
-              },
-              backgroundColor: surface,
-              indicatorColor: primary.withValues(alpha: 0.12),
-              destinations: [
-                for (var i = 0; i < navItems.length; i++)
-                  NavigationDestination(
-                    icon: _navIcon(i, navItems[i].$1, false),
-                    selectedIcon: _navIcon(i, navItems[i].$1, true),
-                    label: navItems[i].$2,
-                  ),
-              ],
+            bottomNavigationBar: Container(
+              decoration: const BoxDecoration(
+                border: Border(
+                  top: BorderSide(color: Color(0xFFD8E0E6), width: 1),
+                ),
+              ),
+              child: NavigationBar(
+                selectedIndex: _index,
+                onDestinationSelected: (i) {
+                  if (i != _index) MiuixToast.dismiss();
+                  setState(() => _index = i);
+                },
+                backgroundColor: surface,
+                indicatorColor: primary.withValues(alpha: 0.12),
+                destinations: [
+                  for (var i = 0; i < navItems.length; i++)
+                    NavigationDestination(
+                      icon: _navIcon(i, navItems[i].$1, false),
+                      selectedIcon: _navIcon(i, navItems[i].$1, true),
+                      label: navItems[i].$2,
+                    ),
+                ],
+              ),
             ),
           ),
         );
