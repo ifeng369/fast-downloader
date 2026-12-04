@@ -446,6 +446,24 @@ class AppState extends ChangeNotifier {
     } catch (_) {}
   }
 
+  /// Android：是否已加入电池优化白名单（非 Android 默认 true）。
+  Future<bool> isIgnoringBatteryOptimizations() async {
+    if (kIsWeb || !Platform.isAndroid) return true;
+    try {
+      return await _sysChannel.invokeMethod<bool>('isIgnoringBatteryOptimizations') ?? true;
+    } catch (_) {
+      return true;
+    }
+  }
+
+  /// Android：跳转系统电池优化授权页，引导加入白名单。
+  Future<void> requestIgnoreBatteryOptimizations() async {
+    if (kIsWeb || !Platform.isAndroid) return;
+    try {
+      await _sysChannel.invokeMethod('requestIgnoreBatteryOptimizations');
+    } catch (_) {}
+  }
+
   /// 用系统安装器安装 APK（仅 Android）。
   /// 返回 `started` / `needPermission`（已跳转「安装未知应用」授权页）/ 错误描述。
   Future<String?> installApk(String path) async {

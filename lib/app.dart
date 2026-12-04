@@ -19,6 +19,7 @@ import 'state/uc_state.dart';
 import 'state/upload_manager.dart';
 import 'state/xunlei_state.dart';
 import 'theme/app_theme.dart';
+import 'theme/yunget_tokens.dart';
 import 'utils/app_logger.dart';
 import 'widgets/miuix_common.dart';
 
@@ -127,7 +128,8 @@ class _QuarkLiteAppState extends State<QuarkLiteApp>
       _ => null, // system：跟随系统亮度
     };
     return MiuixThemeController(
-      colorSchemeMode: MiuixColorSchemeMode.system,
+      colorSchemeMode: MiuixColorSchemeMode.monetSystem,
+      keyColor: AppColors.accent,
       isDark: isDark,
       textStyles: _appTextStyles,
       child: MaterialApp(
@@ -266,25 +268,113 @@ class _RootPageState extends State<RootPage> {
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      type: MaterialType.transparency,
-      child: MiuixScaffold(
-        snackbarHost: MiuixSnackbarHost(state: widget.snackbarHost),
-        bottomBar: _MiuixBottomBar(
-          index: _index,
-          onTap: (i) => setState(() => _index = i),
-        ),
-        content: (padding) => Padding(
-          // 底部导航栏高度由脚手架回传：内容需要避开导航栏，否则列表最后一项会被压住
-          // （页面内的 SafeArea 只管状态栏/左右，底部安全区由导航栏自身包含，
-          //   这里去掉页面的底部安全区，避免重复留白）
-          padding: EdgeInsets.only(bottom: padding.bottom),
-          child: MediaQuery.removePadding(
-            context: context,
-            removeBottom: true,
-            child: _AnimatedPageView(index: _index, children: _pages),
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final primary = isDark ? YunGetColors.accentDark : YunGetColors.accentLight;
+    final surface = isDark ? YunGetColors.surfaceDark : YunGetColors.surfaceLight;
+    final onSurfaceVariant =
+        isDark ? YunGetColors.onSurfaceVariantDark : YunGetColors.onSurfaceVariantLight;
+    final outlineVariant =
+        isDark ? YunGetColors.outlineVariantDark : YunGetColors.outlineVariantLight;
+
+    return MiuixScaffold(
+      snackbarHost: MiuixSnackbarHost(state: widget.snackbarHost),
+      content: (_) => LayoutBuilder(
+      builder: (context, constraints) {
+        final useRail = usesNavigationRail(
+          constraints.maxWidth,
+          constraints.maxHeight,
+        );
+        final navItems = const [
+          (Icons.link_rounded, '解析'),
+          (Icons.folder_rounded, '网盘'),
+          (Icons.download_rounded, '下载'),
+          (Icons.person_outline_rounded, '我的'),
+        ];
+
+        // IndexedStack 保留所有页签状态，切换 Tab 不会重置页面（等价 SaveableStateHolder）
+        Widget content = IndexedStack(index: _index, children: _pages);
+
+        if (useRail) {
+          return Material(
+            type: MaterialType.transparency,
+            child: Row(
+              children: [
+                NavigationRail(
+                  selectedIndex: _index,
+                  onDestinationSelected: (i) => setState(() => _index = i),
+                  backgroundColor: surface,
+                  indicatorColor: primary.withValues(alpha: 0.12),
+                  selectedIconTheme: IconThemeData(color: primary),
+                  unselectedIconTheme: IconThemeData(color: onSurfaceVariant),
+                  selectedLabelTextStyle: TextStyle(color: primary, fontWeight: FontWeight.w600),
+                  unselectedLabelTextStyle: TextStyle(color: onSurfaceVariant),
+                  labelType: NavigationRailLabelType.all,
+                  destinations: [
+                    for (var i = 0; i < navItems.length; i++)
+                      NavigationRailDestination(
+                        icon: _navIcon(i, navItems[i].$1, false),
+                        selectedIcon: _navIcon(i, navItems[i].$1, true),
+                        label: Text(navItems[i].$2),
+                      ),
+                  ],
+                ),
+                VerticalDivider(width: 1, color: outlineVariant),
+                Expanded(child: content),
+              ],
+            ),
+          );
+        }
+
+        return Material(
+          type: MaterialType.transparency,
+          child: Scaffold(
+            backgroundColor: Colors.transparent,
+            body: content,
+            bottomNavigationBar: NavigationBar(
+              selectedIndex: _index,
+              onDestinationSelected: (i) => setState(() => _index = i),
+              backgroundColor: surface,
+              indicatorColor: primary.withValues(alpha: 0.12),
+              destinations: [
+                for (var i = 0; i < navItems.length; i++)
+                  NavigationDestination(
+                    icon: _navIcon(i, navItems[i].$1, false),
+                    selectedIcon: _navIcon(i, navItems[i].$1, true),
+                    label: navItems[i].$2,
+                  ),
+              ],
+            ),
           ),
-        ),
+        );
+      },
+    );
+    },
+    );
+  }
+
+  Widget _navIcon(int index, IconData icon, bool selected) {
+    if (index != 3) return Icon(icon);
+    return ListenableBuilder(
+      listenable: UploadManager.I,
+      builder: (context, _) => Stack(
+        clipBehavior: Clip.none,
+        children: [
+          Icon(icon),
+          if (UploadManager.I.hasActive)
+            Positioned(
+              right: -4,
+              top: -4,
+              child: Container(
+                width: 9,
+                height: 9,
+                decoration: BoxDecoration(
+                  color: AppColors.red,
+                  shape: BoxShape.circle,
+                  border: Border.all(color: Colors.white, width: 1.5),
+                ),
+              ),
+            ),
+        ],
       ),
     );
   }

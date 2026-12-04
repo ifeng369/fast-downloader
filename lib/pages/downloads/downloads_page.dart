@@ -66,107 +66,95 @@ class _DownloadsPageState extends State<DownloadsPage>
         final active = all.length - done - failed;
 
         final filtered = _applyFilter(all);
+        final colors = MiuixTheme.of(context).colors;
 
         return SafeArea(
           child: MiuixContentColor(
-            color: MiuixTheme.of(context).colors.onSurfaceContainer,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 16, 12, 8),
-                  child: Row(
-                    children: [
-                      MiuixText(_selectMode ? '批量操作' : '下载管理',
-                        fontSize: 24, fontWeight: FontWeight.w800),
-                    const Spacer(),
-                    if (_selectMode)
-                      Row(
-                        children: [
-                          MiuixTextButton(
-                            _isAllSelected(filtered) ? '全不选' : '全选',
-                            onPressed: () => setState(() {
-                              final allIds =
-                                  filtered.map((t) => t.id).toSet();
-                              if (_selected.length == allIds.length &&
-                                  allIds.isNotEmpty) {
-                                _selected.clear();
-                              } else {
-                                _selected
-                                  ..clear()
-                                  ..addAll(allIds);
-                              }
-                            }),
-                            colors: MiuixButtonColors(
-                              color: MiuixTheme.of(context).colors.primary,
-                              disabledColor: MiuixTheme.of(context).colors.primary,
-                              contentColor: Colors.white,
-                              disabledContentColor: Colors.white,
-                            ),
-                          ),
-                          MiuixIconButton(
-                            onPressed: _exitSelectMode,
-                            child: MiuixIcon(
-                                icon: Icons.close_rounded,
-                                tint: MiuixTheme.of(context).colors.primary),
-                          ),
-                        ],
-                      )
-                    else ...[
+            color: colors.onSurfaceContainer,
+            child: CustomScrollView(
+              slivers: <Widget>[
+                SliverAppBar.large(
+                  title: Text(_selectMode ? '批量操作' : '下载管理'),
+                  backgroundColor: Theme.of(context).colorScheme.surface,
+                  foregroundColor: colors.onSurfaceContainer,
+                  actions: <Widget>[
+                    if (_selectMode) ...[
+                      TextButton(
+                        onPressed: () => setState(() {
+                          final allIds = filtered.map((t) => t.id).toSet();
+                          if (_selected.length == allIds.length &&
+                              allIds.isNotEmpty) {
+                            _selected.clear();
+                          } else {
+                            _selected
+                              ..clear()
+                              ..addAll(allIds);
+                          }
+                        }),
+                        child: Text(_isAllSelected(filtered) ? '全不选' : '全选'),
+                      ),
+                      IconButton(
+                        onPressed: _exitSelectMode,
+                        icon: const Icon(Icons.close_rounded),
+                      ),
+                    ] else ...[
                       if (dm.hasEngineError)
-                        MiuixIconButton(
+                        IconButton(
                           onPressed: _retryEngine,
-                          child: MiuixIcon(
-                              icon: Icons.error_outline,
-                              tint: AppColors.red,
-                              size: 20),
+                          icon: const Icon(Icons.error_outline, color: AppColors.red),
                         ),
-                      MiuixIconButton(
+                      IconButton(
                         onPressed: () => _showActionsMenu(dm),
-                        child: MiuixIcon(
-                            icon: Icons.more_horiz_rounded,
-                            tint: MiuixTheme.of(context).colors.primary,
-                            size: 26),
+                        icon: const Icon(Icons.more_horiz_rounded),
                       ),
                     ],
                   ],
                 ),
-              ),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-                child: Row(
-                  children: [
-                    _buildFilterChip(0, '全部', all.length),
-                    const SizedBox(width: 8),
-                    _buildFilterChip(1, '进行中', active),
-                    const SizedBox(width: 8),
-                    _buildFilterChip(2, '已完成', done),
-                    const SizedBox(width: 8),
-                    _buildFilterChip(3, '失败', failed),
-                  ],
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                    child: Row(
+                      children: [
+                        _buildFilterChip(0, '全部', all.length),
+                        const SizedBox(width: 8),
+                        _buildFilterChip(1, '进行中', active),
+                        const SizedBox(width: 8),
+                        _buildFilterChip(2, '已完成', done),
+                        const SizedBox(width: 8),
+                        _buildFilterChip(3, '失败', failed),
+                      ],
+                    ),
+                  ),
                 ),
-              ),
-              const SizedBox(height: 8),
-              Expanded(
-                child: BodySwitcher(child: all.isEmpty
-                    ? const EmptyView(
-                        icon: Icons.inventory_2_outlined,
-                        text: '暂无任务',
-                        subText: '去网盘或解析页添加下载任务吧')
-                    : filtered.isEmpty
-                        ? const EmptyView(
-                            icon: Icons.inbox_outlined, text: '没有符合条件的任务')
-                        : ListView.separated(
-                            padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-                            itemCount: filtered.length,
-                            separatorBuilder: (_, _) => const SizedBox(height: 10),
-                            itemBuilder: (_, i) => StaggeredFileItem(
-                                index: i, child: _buildTaskCard(filtered[i])),
-                          )),
-              ),
-              if (_selectMode) _buildSelectBar(filtered),
-            ],
-          ),
+                const SliverToBoxAdapter(child: SizedBox(height: 8)),
+                if (all.isEmpty)
+                  const SliverToBoxAdapter(
+                    child: EmptyView(
+                      icon: Icons.inventory_2_outlined,
+                      text: '暂无任务',
+                      subText: '去网盘或解析页添加下载任务吧',
+                    ),
+                  )
+                else if (filtered.isEmpty)
+                  const SliverToBoxAdapter(
+                    child: EmptyView(
+                      icon: Icons.inbox_outlined,
+                      text: '没有符合条件的任务',
+                    ),
+                  )
+                else
+                  SliverList.separated(
+                    itemCount: filtered.length,
+                    separatorBuilder: (_, _) => const SizedBox(height: 10),
+                    itemBuilder: (_, i) => StaggeredFileItem(
+                      index: i,
+                      child: _buildTaskCard(filtered[i]),
+                    ),
+                  ),
+                if (_selectMode)
+                  SliverToBoxAdapter(child: _buildSelectBar(filtered)),
+              ],
+            ),
           ),
         );
       },

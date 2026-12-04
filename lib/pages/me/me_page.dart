@@ -31,21 +31,25 @@ class MePage extends StatelessWidget {
         final app = AppState.I;
         final colors = MiuixTheme.of(context).colors;
         return SafeArea(
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 48),
-            children: [
-              Padding(
-                padding: const EdgeInsets.only(left: 4, bottom: 12),
-                child: MiuixText('我的',
-                    fontSize: 24,
-                    fontWeight: FontWeight.w800,
-                    color: colors.onSurfaceContainer),
+          child: CustomScrollView(
+            slivers: <Widget>[
+              SliverAppBar.large(
+                title: const Text('我的'),
+                backgroundColor: Theme.of(context).colorScheme.surface,
+                foregroundColor: colors.onSurfaceContainer,
               ),
-              _buildAccountCard(context, app),
-              const SizedBox(height: 16),
-              _buildSettingsCard(context, app),
-              const SizedBox(height: 16),
-              _buildAboutCard(context),
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 48),
+                sliver: SliverList(
+                  delegate: SliverChildListDelegate(<Widget>[
+                    _buildAccountCard(context, app),
+                    const SizedBox(height: 16),
+                    _buildSettingsCard(context, app),
+                    const SizedBox(height: 16),
+                    _buildAboutCard(context),
+                  ]),
+                ),
+              ),
             ],
           ),
         );
@@ -309,6 +313,20 @@ class MePage extends StatelessWidget {
                 summary: '访问下载目录所需权限',
                 icon: Icons.storage_rounded,
                 onClick: () => app.openAllFilesAccess()),
+            const MiuixHorizontalDivider(),
+            arrowPref(
+                title: '后台下载引导',
+                summary: '电池优化白名单 / 锁屏保活',
+                icon: Icons.battery_saver_rounded,
+                onClick: () async {
+                  final ignored = await app.isIgnoringBatteryOptimizations();
+                  if (ignored) {
+                    MiuixToast.show('已加入电池优化白名单');
+                    return;
+                  }
+                  await app.requestIgnoreBatteryOptimizations();
+                  MiuixToast.show('请在系统弹窗中选择允许');
+                }),
           ],
           const MiuixHorizontalDivider(),
           ValueListenableBuilder<bool>(

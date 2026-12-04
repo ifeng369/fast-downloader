@@ -1,23 +1,26 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/widgets.dart';
 
+import 'yunget_tokens.dart';
+
 /// 应用颜色表 — 细节配色（辅助 Miuix 主题的少数强调色）。
 ///
 /// 主体颜色一律取自 `MiuixTheme.of(context).colors`；这里仅保留与原有配色
 /// 语义一致的常量，供不方便读取主题的绘制/角标使用。
 class AppColors {
-  static const bg = Color(0xFFF2F3F7);
+  // YunGet / Astryx palette (light). Dark mode uses YunGetColors.*Dark at runtime.
+  static const bg = Color(0xFFF3F5F8);
   static const card = Color(0xFFFFFFFF);
-  static const cardLight = Color(0xFFE8E9EF);
-  static const accent = Color(0xFF3482FF);
-  static const accentDeep = Color(0xFFD6E6FF);
-  static const textPrimary = Color(0xFF1A1A1E);
-  static const textSecondary = Color(0xFF8C93B0);
-  static const divider = Color(0xFFE6E7EC);
-  static const green = Color(0xFF0FA35C);
-  static const orange = Color(0xFFF08C00);
-  static const red = Color(0xFFE94634);
-  static const bottomBar = Color(0xFFF7F7F7);
+  static const cardLight = Color(0xFFE7EDF1);
+  static const accent = Color(0xFF2156A3);
+  static const accentDeep = Color(0xFFE0EBFC);
+  static const textPrimary = Color(0xFF0A1317);
+  static const textSecondary = Color(0xFF4E606F);
+  static const divider = Color(0xFFD8E0E6);
+  static const green = Color(0xFF176946);
+  static const orange = Color(0xFFE4623C);
+  static const red = Color(0xFFB32637);
+  static const bottomBar = Color(0xFFFFFFFF);
 
   @Deprecated('UI 已全量迁移到 Miuix 主题，AppColors 仅保留细节常量')
   static void apply(UIStyle _) {}
@@ -110,21 +113,51 @@ class AppTheme {
     return ThemeData(
       useMaterial3: true,
       brightness: brightness,
-      scaffoldBackgroundColor: dark ? const Color(0xFF101014) : AppColors.bg,
+      scaffoldBackgroundColor: dark ? YunGetColors.backgroundDark : YunGetColors.backgroundLight,
       colorScheme: dark
-          ? const ColorScheme.dark(
-              primary: Color(0xFF7C9FFF),
-              secondary: Color(0xFF7C9FFF),
-              surface: Color(0xFF1B1B21),
-              onSurface: Color(0xFFE6E6EB),
-              onPrimary: Color(0xFF101014),
+          ? ColorScheme.dark(
+              primary: YunGetColors.accentDark,
+              onPrimary: YunGetColors.onAccentDark,
+              primaryContainer: YunGetColors.accentContainerDark,
+              onPrimaryContainer: YunGetColors.onAccentContainerDark,
+              secondary: YunGetColors.secondaryDark,
+              secondaryContainer: YunGetColors.secondaryContainerDark,
+              onSecondaryContainer: YunGetColors.onSurfaceVariantDark,
+              tertiary: YunGetColors.successDark,
+              tertiaryContainer: YunGetColors.successContainerDark,
+              onTertiaryContainer: YunGetColors.onSurfaceDark,
+              error: YunGetColors.errorDark,
+              errorContainer: YunGetColors.errorContainerDark,
+              onErrorContainer: YunGetColors.onSurfaceDark,
+              surface: YunGetColors.surfaceDark,
+              onSurface: YunGetColors.onSurfaceDark,
+              surfaceContainerHighest: YunGetColors.surfaceVariantDark,
+              onSurfaceVariant: YunGetColors.onSurfaceVariantDark,
+              outline: YunGetColors.outlineDark,
+              outlineVariant: YunGetColors.outlineVariantDark,
+              scrim: YunGetColors.scrimDark,
             )
-          : const ColorScheme.light(
-              primary: AppColors.accent,
-              secondary: AppColors.accent,
-              surface: AppColors.card,
-              onSurface: AppColors.textPrimary,
-              onPrimary: Colors.white,
+          : ColorScheme.light(
+              primary: YunGetColors.accentLight,
+              onPrimary: YunGetColors.onAccentLight,
+              primaryContainer: YunGetColors.accentContainerLight,
+              onPrimaryContainer: YunGetColors.onAccentContainerLight,
+              secondary: YunGetColors.secondaryLight,
+              secondaryContainer: YunGetColors.secondaryContainerLight,
+              onSecondaryContainer: YunGetColors.onSurfaceVariantLight,
+              tertiary: YunGetColors.successLight,
+              tertiaryContainer: YunGetColors.successContainerLight,
+              onTertiaryContainer: YunGetColors.onSurfaceLight,
+              error: YunGetColors.errorLight,
+              errorContainer: YunGetColors.errorContainerLight,
+              onErrorContainer: YunGetColors.onSurfaceLight,
+              surface: YunGetColors.surfaceLight,
+              onSurface: YunGetColors.onSurfaceLight,
+              surfaceContainerHighest: YunGetColors.surfaceVariantLight,
+              onSurfaceVariant: YunGetColors.onSurfaceVariantLight,
+              outline: YunGetColors.outlineLight,
+              outlineVariant: YunGetColors.outlineVariantLight,
+              scrim: YunGetColors.scrimLight,
             ),
       // 跟随系统默认字体（不强制绑定 MiSansPro，避免包内无该字体出现兜底/异常）
       pageTransitionsTheme: const PageTransitionsTheme(

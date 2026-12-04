@@ -29,20 +29,17 @@ class DriveHubPage extends StatelessWidget {
       builder: (context, _) {
         final colors = MiuixTheme.of(context).colors;
         return SafeArea(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(12, 16, 20, 12),
-                child: MiuixText('网盘',
-                    fontSize: 24,
-                    fontWeight: FontWeight.w800,
-                    color: colors.onSurfaceContainer),
+          child: CustomScrollView(
+            slivers: <Widget>[
+              SliverAppBar.large(
+                title: const Text('网盘'),
+                backgroundColor: Theme.of(context).colorScheme.surface,
+                foregroundColor: colors.onSurfaceContainer,
               ),
-              Expanded(
-                child: ListView(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-                  children: [
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+                sliver: SliverList(
+                  delegate: SliverChildListDelegate(<Widget>[
                     _buildQuarkCard(context),
                     const SizedBox(height: 14),
                     _buildUcCard(context),
@@ -52,14 +49,14 @@ class DriveHubPage extends StatelessWidget {
                     _buildNetdisk123Card(context),
                     const SizedBox(height: 20),
                     Padding(
-                      padding: EdgeInsets.symmetric(horizontal: 4),
+                      padding: const EdgeInsets.symmetric(horizontal: 4),
                       child: MiuixText(
                         '更多网盘陆续接入中…',
                         color: colors.onSurfaceSecondary,
                         fontSize: 12,
                       ),
                     ),
-                  ],
+                  ]),
                 ),
               ),
             ],

@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../api/netdisk123_client.dart';
 import '../../api/quark_client.dart';
+import '../../api/xunlei_client.dart';
 import '../../api/uc_client.dart';
 import '../../state/app_state.dart';
 import '../../state/download_manager.dart';
@@ -256,6 +257,16 @@ class _ParsePageState extends State<ParsePage> {
       return;
     }
 
+    if (_detectType(url) == ShareType.xunlei) {
+      final parsed = XunleiClient.parseShareUrl(url);
+      if (parsed.shareId.isEmpty) {
+        _toast('无法识别的迅雷分享链接');
+        return;
+      }
+      _toast('迅雷分享已识别（分享 ID: ${parsed.shareId}），浏览/下载能力待接入');
+      return;
+    }
+
     if (!app.isLoggedIn) {
       _toast('请先登录夸克账号');
       return;
@@ -341,63 +352,56 @@ class _ParsePageState extends State<ParsePage> {
     return SafeArea(
       child: MiuixContentColor(
         color: colors.onSurfaceContainer,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 16, 20, 4),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        MiuixText('${now.day} / ${months[now.month - 1]}',
-                            fontSize: 30, fontWeight: FontWeight.w800),
-                        const SizedBox(height: 2),
-                        MiuixText('下午好，解析分享链接',
-                            color: colors.primary, fontSize: 14),
-                      ],
-                    ),
-                  ),
-                  GestureDetector(
-                    onTap: () => _showHistory(),
-                    child: Container(
-                      padding:
-                          const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                      decoration: BoxDecoration(
-                        color: AppColors.accentDeep,
-                        borderRadius: BorderRadius.circular(20),
-                      ),
-                      child: Row(
+        child: CustomScrollView(
+          slivers: <Widget>[
+            SliverAppBar.large(
+              title: const Text('解析'),
+              backgroundColor: Theme.of(context).colorScheme.surface,
+              foregroundColor: colors.onSurfaceContainer,
+              actions: <Widget>[
+                IconButton(
+                  onPressed: () => _showHistory(),
+                  icon: const Icon(Icons.history_rounded),
+                ),
+              ],
+            ),
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 8, 20, 4),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          MiuixIcon(icon: Icons.history_rounded,
-                              tint: colors.primary, size: 18),
-                          const SizedBox(width: 6),
-                          MiuixText('历史', color: colors.primary, fontSize: 13),
+                          MiuixText('${now.day} / ${months[now.month - 1]}',
+                              fontSize: 30, fontWeight: FontWeight.w800),
+                          const SizedBox(height: 2),
+                          MiuixText('下午好，解析分享链接',
+                              color: colors.primary, fontSize: 14),
                         ],
                       ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
-            Expanded(
-              child: ListView(
-                padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
-                children: [
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+              sliver: SliverList(
+                delegate: SliverChildListDelegate(<Widget>[
                   _buildInputCard(),
                   if (_history.isNotEmpty) ...[
                     const SizedBox(height: 20),
                     Padding(
-                      padding: EdgeInsets.only(left: 4, bottom: 10),
+                      padding: const EdgeInsets.only(left: 4, bottom: 10),
                       child: MiuixText('解析记录',
                           color: colors.onSurfaceSecondary, fontSize: 13),
                     ),
                     ..._history.map(_buildHistoryItem),
                   ],
-                ],
+                ]),
               ),
             ),
           ],

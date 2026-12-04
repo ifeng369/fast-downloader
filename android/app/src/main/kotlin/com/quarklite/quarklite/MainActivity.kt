@@ -9,6 +9,7 @@ import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
+import android.os.PowerManager
 import android.provider.Settings
 import android.webkit.CookieManager
 import android.webkit.WebStorage
@@ -108,6 +109,17 @@ open class MainActivity : FlutterActivity() {
                     "openAllFilesAccess" -> {
                         openAllFilesAccess()
                         result.success(null)
+                    }
+                    "isIgnoringBatteryOptimizations" -> {
+                        val pm = getSystemService(PowerManager::class.java)
+                        result.success(pm?.isIgnoringBatteryOptimizations(packageName) ?: true)
+                    }
+                    "requestIgnoreBatteryOptimizations" -> {
+                        try {
+                            result.success(requestIgnoreBatteryOptimizations())
+                        } catch (e: Exception) {
+                            result.error("ERROR", e.message, null)
+                        }
                     }
                     else -> result.notImplemented()
                 }
@@ -346,6 +358,25 @@ open class MainActivity : FlutterActivity() {
         } else {
             val dir = File("/storage/emulated/0/Download")
             dir.exists() && dir.canWrite()
+        }
+    }
+
+    private fun requestIgnoreBatteryOptimizations(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return true
+        val pm = getSystemService(PowerManager::class.java)
+        if (pm?.isIgnoringBatteryOptimizations(packageName) == true) return true
+        return try {
+            val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS)
+            intent.data = Uri.parse("package:$packageName")
+            startActivity(intent)
+            true
+        } catch (e: Exception) {
+            try {
+                startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+                true
+            } catch (_: Exception) {
+                false
+            }
         }
     }
 

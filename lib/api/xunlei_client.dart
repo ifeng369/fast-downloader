@@ -530,4 +530,20 @@ class XunleiClient {
     final map = await _authGet('$_authBase/user/me');
     return XunleiQuota.fromJson(map);
   }
+
+  /// 解析迅雷分享链接，返回 shareId 与提取码（仅解析，浏览/下载仍需后续支持）
+  static ({String shareId, String passcode}) parseShareUrl(String url) {
+    final idMatch = RegExp(
+      r'pan\.xunlei\.com/s/([A-Za-z0-9_-]+)',
+      caseSensitive: false,
+    ).firstMatch(url);
+    final pwdMatch = RegExp(
+      r'[?&](?:pwd|passcode|password)=([A-Za-z0-9]+)',
+      caseSensitive: false,
+    ).firstMatch(url);
+    return (
+      shareId: idMatch?.group(1) ?? '',
+      passcode: pwdMatch?.group(1) ?? '',
+    );
+  }
 }
