@@ -236,48 +236,6 @@ class _DownloadsPageState extends State<DownloadsPage>
     _toast(r.$2 ? '已清除任务并删除文件' : '已清除已完成任务');
   }
 
-  Future<void> _clearCompleted() async {
-    final dm = DownloadManager.I;
-    final doneCount = dm.byStatus(GopeedStatus.done).length;
-    if (doneCount == 0) {
-      _toast('没有已完成的任务');
-      return;
-    }
-    final r = await confirmMiuixCheck(
-      context,
-      title: '清除已完成',
-      content: '将清除 $doneCount 个已完成任务。',
-      checkText: '同时删除已下载的文件',
-      checkInitial: false,
-      confirmText: '清除',
-      danger: true,
-    );
-    if (r.$1 != true || !mounted) return;
-    await dm.clearDone(deleteFile: r.$2);
-    _toast(r.$2 ? '已清除任务并删除文件' : '已清除已完成任务');
-  }
-
-  Future<void> _clearCompleted() async {
-    final dm = DownloadManager.I;
-    final doneCount = dm.byStatus(GopeedStatus.done).length;
-    if (doneCount == 0) {
-      _toast('没有已完成的任务');
-      return;
-    }
-    final r = await confirmMiuixCheck(
-      context,
-      title: '清除已完成',
-      content: '将清除 $doneCount 个已完成任务。',
-      checkText: '同时删除已下载的文件',
-      checkInitial: false,
-      confirmText: '清除',
-      danger: true,
-    );
-    if (r.$1 != true || !mounted) return;
-    await dm.clearDone(deleteFile: r.$2);
-    _toast(r.$2 ? '已清除任务并删除文件' : '已清除已完成任务');
-  }
-
   Widget _buildFilterChip(int index, String label, int count) {
     final selected = _filter == index;
     final colors = MiuixTheme.of(context).colors;
