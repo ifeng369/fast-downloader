@@ -1,30 +1,49 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_miuix/miuix.dart';
 
-import '../../api/quark_models.dart';
-import '../../state/app_state.dart';
-import '../../theme/app_theme.dart';
 import '../../widgets/empty_view.dart';
 import '../../widgets/file_icon.dart';
 import '../../widgets/file_list_anim.dart';
 import '../../widgets/miuix_common.dart';
 
-/// 选择移动目标目录页：只展示文件夹，禁止进入被移动的文件夹内部，
-/// 底部固定「移动到此处」按钮返回目标 fid（根目录 fid 为 '0'）。
-class MoveTargetPage extends StatefulWidget {
-  /// 被移动的文件 fid 集合（含文件夹本身），用于禁止移入自身
-  final Set<String> movedFids;
+/// 移动目标目录（各网盘共用）。
+class MoveFolder {
+  final String id;
+  final String name;
 
-  const MoveTargetPage({super.key, required this.movedFids});
+  /// 网盘私有字段（迅雷用 space 区分目录空间），其他网盘留空。
+  final String extra;
+
+  const MoveFolder(this.id, this.name, {this.extra = ''});
+}
+
+typedef MoveFolderLoader = Future<List<MoveFolder>> Function(MoveFolder parent);
+
+/// 选择移动目标目录页：只展示文件夹，禁止进入被移动的文件夹内部，
+/// 底部固定「移动到此处」按钮返回目标目录 id（根目录 id 由各网盘传入）。
+class MoveTargetPage extends StatefulWidget {
+  final MoveFolder root;
+
+  /// 被移动的文件/文件夹 id 集合，用于禁止移入自身
+  final Set<String> movedIds;
+
+  final MoveFolderLoader loadFolders;
+
+  const MoveTargetPage({
+    super.key,
+    required this.root,
+    required this.movedIds,
+    required this.loadFolders,
+  });
 
   @override
   State<MoveTargetPage> createState() => _MoveTargetPageState();
 }
 
 class _MoveTargetPageState extends State<MoveTargetPage> {
-  String _dirFid = '0';
-  final List<(String, String)> _crumbs = [('0', '全部文件')];
-  List<QuarkFile> _files = [];
+  late MoveFolder _current = widget.root;
+  late final List<MoveFolder> _crumbs = [widget.root];
+  List<MoveFolder> _folders = [];
   bool _loading = false;
   String? _error;
 
@@ -40,10 +59,10 @@ class _MoveTargetPageState extends State<MoveTargetPage> {
       _error = null;
     });
     try {
-      final files = await AppState.I.quark.listFiles(_dirFid);
+      final folders = await widget.loadFolders(_current);
       if (mounted) {
         setState(() {
-          _files = files.where((f) => f.isDir).toList();
+          _folders = folders;
           _loading = false;
         });
       }
@@ -57,12 +76,12 @@ class _MoveTargetPageState extends State<MoveTargetPage> {
     }
   }
 
-  void _enterDir(QuarkFile dir) {
-    if (widget.movedFids.contains(dir.fid)) return;
+  void _enterDir(MoveFolder dir) {
+    if (widget.movedIds.contains(dir.id)) return;
     setState(() {
-      _crumbs.add((dir.fid, dir.fileName));
-      _dirFid = dir.fid;
-      _files = [];
+      _crumbs.add(dir);
+      _current = dir;
+      _folders = [];
       _loading = true;
     });
     _load();
@@ -72,8 +91,8 @@ class _MoveTargetPageState extends State<MoveTargetPage> {
     if (index >= _crumbs.length - 1) return;
     setState(() {
       _crumbs.removeRange(index + 1, _crumbs.length);
-      _dirFid = _crumbs.last.$1;
-      _files = [];
+      _current = _crumbs.last;
+      _folders = [];
       _error = null;
     });
     _load();
@@ -123,9 +142,10 @@ class _MoveTargetPageState extends State<MoveTargetPage> {
                 onPressed: () => _toBreadcrumb(i),
                 borderRadius: BorderRadius.circular(6),
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
                   child: MiuixText(
-                    _crumbs[i].$2,
+                    _crumbs[i].name,
                     fontSize: 13,
                     color: i == _crumbs.length - 1
                         ? colors.primary
@@ -151,53 +171,57 @@ class _MoveTargetPageState extends State<MoveTargetPage> {
         ),
       );
     }
-    if (_loading && _files.isEmpty) {
-      return BodySwitcher(child: const Center(child: MiuixCircularProgressIndicator()));
-    }
-    if (_files.isEmpty) {
+    if (_loading && _folders.isEmpty) {
       return BodySwitcher(
-          child: const EmptyView(icon: Icons.folder_open_rounded, text: '这里没有文件夹'));
+          child: const Center(child: MiuixCircularProgressIndicator()));
     }
-    final content = ListView.separated(
+    if (_folders.isEmpty) {
+      return BodySwitcher(
+          child:
+              const EmptyView(icon: Icons.folder_open_rounded, text: '这里没有文件夹'));
+    }
+    return ListView.separated(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
-      itemCount: _files.length,
+      itemCount: _folders.length,
       separatorBuilder: (_, _) => const SizedBox(height: 10),
       itemBuilder: (_, i) {
-        final dir = _files[i];
-        final blocked = widget.movedFids.contains(dir.fid);
+        final dir = _folders[i];
+        final blocked = widget.movedIds.contains(dir.id);
         final colors = MiuixTheme.of(context).colors;
-        return StaggeredFileItem(index: i, child: MiuixCard(
-          colors: appListCardColors(context),
-          onPressed: blocked ? null : () => _enterDir(dir),
-          child: Container(
-            padding: const EdgeInsets.all(12),
-            child: Row(
-              children: [
-                FileIcon(isDir: true, name: dir.fileName),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: MiuixText(
-                    dir.fileName,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    color: blocked
-                        ? colors.onSurfaceSecondary
-                        : colors.onSurfaceContainer,
-                    fontSize: 14,
-                    fontWeight: FontWeight.w400,
+        return StaggeredFileItem(
+          index: i,
+          child: MiuixCard(
+            colors: appListCardColors(context),
+            onPressed: blocked ? null : () => _enterDir(dir),
+            child: Container(
+              padding: const EdgeInsets.all(12),
+              child: Row(
+                children: [
+                  FileIcon(isDir: true, name: dir.name),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: MiuixText(
+                      dir.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      color: blocked
+                          ? colors.onSurfaceSecondary
+                          : colors.onSurfaceContainer,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w400,
+                    ),
                   ),
-                ),
-                MiuixIcon(
-                    icon: Icons.chevron_right_rounded,
-                    tint: colors.onSurfaceSecondary,
-                    size: 20),
-              ],
+                  MiuixIcon(
+                      icon: Icons.chevron_right_rounded,
+                      tint: colors.onSurfaceSecondary,
+                      size: 20),
+                ],
+              ),
             ),
           ),
-        ));
+        );
       },
     );
-    return content;
   }
 
   Widget _buildMoveBar() {
@@ -214,7 +238,7 @@ class _MoveTargetPageState extends State<MoveTargetPage> {
           children: [
             Expanded(
               child: MiuixText(
-                '移动到「${_crumbs.last.$2}」',
+                '移动到「${_current.name}」',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 color: colors.onSurfaceContainer,
@@ -222,15 +246,10 @@ class _MoveTargetPageState extends State<MoveTargetPage> {
               ),
             ),
             const SizedBox(width: 12),
-            MiuixButton(
-              onPressed: () => Navigator.pop(context, _dirFid),
-              colors: MiuixButtonColors(
-                color: colors.primary,
-                disabledColor: colors.primary,
-                contentColor: Colors.white,
-                disabledContentColor: Colors.white,
-              ),
-              child: MiuixText('移动到此处', color: Colors.white, fontSize: 14),
+            appCompactTextButton(
+              '移动到此处',
+              onPressed: () => Navigator.pop(context, _current.id),
+              color: colors.primary,
             ),
           ],
         ),

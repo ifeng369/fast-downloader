@@ -226,9 +226,9 @@ class _DownloadsPageState extends State<DownloadsPage>
           final r = await confirmMiuixCheck(
             context,
             title: '清除已完成',
-            content: '将清除 $doneCount 个已完成任务。',
+            content: '将清除 $doneCount 个已完成任务；勾选后同时删除已下载的文件。',
             checkText: '同时删除已下载的文件',
-            checkInitial: false,
+            checkInitial: true,
             confirmText: '清除',
             danger: true,
           );
@@ -249,9 +249,9 @@ class _DownloadsPageState extends State<DownloadsPage>
     final r = await confirmMiuixCheck(
       context,
       title: '清除已完成',
-      content: '将清除 $doneCount 个已完成任务。',
+      content: '将清除 $doneCount 个已完成任务；勾选后同时删除已下载的文件。',
       checkText: '同时删除已下载的文件',
-      checkInitial: false,
+      checkInitial: true,
       confirmText: '清除',
       danger: true,
     );

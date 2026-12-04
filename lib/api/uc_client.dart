@@ -261,6 +261,25 @@ class UcClient {
     return data is Map ? (data['task_id']?.toString() ?? '') : '';
   }
 
+  /// 重命名文件/文件夹。
+  Future<void> renameFile(String fid, String newName) async {
+    await _post('$api/file/rename', data: {
+      'fid': fid,
+      'file_name': newName,
+    });
+  }
+
+  /// 批量移动到指定目录（根目录 fid 为 '0'）。
+  Future<void> moveFiles(List<String> fids, String toPdirFid) async {
+    if (fids.isEmpty) return;
+    await _post('$api/file/move', data: {
+      'action_type': 1,
+      'exclude_fids': <String>[],
+      'filelist': fids,
+      'to_pdir_fid': toPdirFid,
+    });
+  }
+
   // ---------------- 分享 ----------------
 
   static final _shareUrlRe =

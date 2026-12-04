@@ -14,6 +14,7 @@ import '../../widgets/file_icon.dart';
 import '../../widgets/file_list_anim.dart';
 import '../../widgets/miuix_common.dart';
 import '../login/uc_login_page.dart';
+import 'move_target_page.dart';
 
 /// UC 网盘文件浏览页（面包屑导航 + 多选批量下载）。
 class UcDrivePage extends StatefulWidget {
@@ -36,6 +37,7 @@ class _UcDrivePageState extends State<UcDrivePage> {
   final Set<String> _selected = {};
   bool _downloading = false;
   bool _deleting = false;
+  bool _managing = false;
 
   UcClient get _client => UcState.I.client;
 
@@ -136,6 +138,90 @@ class _UcDrivePageState extends State<UcDrivePage> {
     });
   }
 
+  void _selectAllFiles() {
+    final ids = _files.map((f) => f.fid).toSet();
+    setState(() {
+      if (_selected.length == ids.length) {
+        _selected.clear();
+      } else {
+        _selected
+          ..clear()
+          ..addAll(ids);
+      }
+    });
+  }
+
+  String? _validateName(String name) {
+    if (name.isEmpty) return '名称不能为空';
+    if (name.contains('/') || name.contains('\\')) return '名称不能包含 / 或 \\';
+    return null;
+  }
+
+  Future<void> _renameFile(UcFile file) async {
+    final newName = await miuixInputDialog(
+      context,
+      title: '重命名',
+      hint: '输入新名称',
+      initialText: file.fileName,
+    );
+    if (newName == null || !mounted) return;
+    final trimmed = newName.trim();
+    if (trimmed == file.fileName) return;
+    final err = _validateName(trimmed);
+    if (err != null) {
+      _toast(err);
+      return;
+    }
+    if (_managing) return;
+    setState(() => _managing = true);
+    try {
+      await _client.renameFile(file.fid, trimmed);
+      _toast('已重命名');
+      await _load();
+    } catch (e) {
+      AppLogger.I.e('uc', '重命名失败: $e');
+      _toast('重命名失败: $e');
+    } finally {
+      if (mounted) setState(() => _managing = false);
+    }
+  }
+
+  Future<void> _moveFiles(Set<String> fids) async {
+    if (fids.isEmpty || _managing) return;
+    setState(() => _managing = true);
+    try {
+      final toFid = await Navigator.of(context).push<String>(
+        MaterialPageRoute(
+          builder: (_) => MoveTargetPage(
+            root: const MoveFolder(UcClient.rootFid, '全部文件'),
+            movedIds: fids,
+            loadFolders: (parent) async {
+              final files = await _client.listFiles(parent.id);
+              return files
+                  .where((f) => f.isDir)
+                  .map((f) => MoveFolder(f.fid, f.fileName))
+                  .toList();
+            },
+          ),
+        ),
+      );
+      if (!mounted || toFid == null) return;
+      if (toFid == _parentFid) {
+        _toast('目标目录与当前目录相同');
+        return;
+      }
+      await _client.moveFiles(fids.toList(), toFid);
+      _toast('已移动 ${fids.length} 项');
+      _exitSelectMode();
+      await _load();
+    } catch (e) {
+      AppLogger.I.e('uc', '移动失败: $e');
+      _toast('移动失败: $e');
+    } finally {
+      if (mounted) setState(() => _managing = false);
+    }
+  }
+
   Future<void> _batchDownload() async {
     if (_selected.isEmpty || _downloading) return;
     setState(() => _downloading = true);
@@ -163,9 +249,9 @@ class _UcDrivePageState extends State<UcDrivePage> {
   }
 
   /// 把选中项移入回收站
-  Future<void> _deleteSelected() async {
-    if (_selected.isEmpty || _deleting) return;
-    final count = _selected.length;
+  Future<void> _deleteFiles(Set<String> fids) async {
+    if (fids.isEmpty || _deleting) return;
+    final count = fids.length;
     final ok = await confirmMiuix(
       context,
       title: '删除文件',
@@ -177,7 +263,7 @@ class _UcDrivePageState extends State<UcDrivePage> {
     if (ok != true || !mounted) return;
     setState(() => _deleting = true);
     try {
-      await _client.deleteFiles(_selected.toList());
+      await _client.deleteFiles(fids.toList());
       _toast('已移入回收站 $count 项');
       _exitSelectMode();
       await _load();
@@ -270,16 +356,24 @@ class _UcDrivePageState extends State<UcDrivePage> {
               tint: colors.onSurfaceContainer,
               size: 20),
         ),
-        actions: [
-          MiuixIconButton(
-            onPressed: _load,
-            child: MiuixIcon(icon: Icons.refresh_rounded, tint: colors.primary),
-          ),
-          MiuixIconButton(
-            onPressed: () => _confirmLogout(),
-            child: MiuixIcon(icon: Icons.logout_rounded, tint: colors.primary),
-          ),
-        ],
+        actions: _selectMode
+            ? [
+                appCompactTextButton('全选', onPressed: _selectAllFiles),
+                const SizedBox(width: 4),
+                appCompactTextButton('取消', onPressed: _exitSelectMode),
+              ]
+            : [
+                MiuixIconButton(
+                  onPressed: _load,
+                  child: MiuixIcon(
+                      icon: Icons.refresh_rounded, tint: colors.primary),
+                ),
+                MiuixIconButton(
+                  onPressed: () => _confirmLogout(),
+                  child: MiuixIcon(
+                      icon: Icons.logout_rounded, tint: colors.primary),
+                ),
+              ],
       ),
       content: (padding) => Padding(
         padding: padding,
@@ -346,7 +440,7 @@ class _UcDrivePageState extends State<UcDrivePage> {
             MiuixText('已选 $count 项',
                 fontSize: 14, color: colors.onSurfaceContainer),
             const Spacer(),
-            if (_deleting)
+            if (_deleting || _managing)
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 10),
                 child: Row(
@@ -358,36 +452,45 @@ class _UcDrivePageState extends State<UcDrivePage> {
                       child: CircularProgressIndicator(strokeWidth: 2),
                     ),
                     const SizedBox(width: 8),
-                    MiuixText('删除中…',
+                    MiuixText('处理中…',
                         fontSize: 13, color: colors.onSurfaceSecondary),
                   ],
                 ),
               )
-            else
-              MiuixTextButton(
-                '删除',
-                onPressed: _downloading ? null : _deleteSelected,
-                colors: MiuixButtonColors(
-                  color: Colors.redAccent,
-                  disabledColor: Colors.redAccent,
-                  contentColor: Colors.white,
-                  disabledContentColor: Colors.white70,
+            else ...[
+              if (count == 1) ...[
+                appCompactTextButton(
+                  '重命名',
+                  onPressed: _downloading
+                      ? null
+                      : () {
+                          final file = _files
+                              .firstWhere((f) => f.fid == _selected.first);
+                          _renameFile(file);
+                        },
+                  color: colors.primary,
                 ),
+                const SizedBox(width: 6),
+              ],
+              appCompactTextButton(
+                '删除',
+                onPressed:
+                    _downloading ? null : () => _deleteFiles(_selected),
+                color: Colors.redAccent,
               ),
-            const SizedBox(width: 8),
-            MiuixButton(
-              onPressed: _downloading || _deleting || count == 0 ? null : _batchDownload,
-              colors: MiuixButtonColors(
+              const SizedBox(width: 6),
+              appCompactTextButton(
+                '移动到',
+                onPressed: _downloading ? null : () => _moveFiles(_selected),
                 color: colors.primary,
-                disabledColor: colors.primaryVariant,
-                contentColor: Colors.white,
-                disabledContentColor: Colors.white,
               ),
-              child: MiuixLoadingSwitcher(
-                loading: _downloading,
-                child: MiuixText('下载($count)', color: Colors.white, fontSize: 14),
+              const SizedBox(width: 6),
+              appCompactTextButton(
+                _downloading ? '下载中' : '下载($count)',
+                onPressed: _downloading || count == 0 ? null : _batchDownload,
+                color: colors.primary,
               ),
-            ),
+            ],
           ],
         ),
       ),
@@ -531,12 +634,21 @@ class _UcDrivePageState extends State<UcDrivePage> {
           value: 'download',
           color: null
         ),
+        (icon: Icons.drive_file_move_rounded, text: '移动到', value: 'move', color: null),
+        (icon: Icons.drive_file_rename_outline_rounded, text: '重命名', value: 'rename', color: null),
+        (icon: Icons.delete_outline_rounded, text: '删除', value: 'delete', color: AppColors.red),
       ],
     ).then((v) {
       if (v == null) return;
       switch (v) {
         case 'download':
           _downloadFile(file);
+        case 'move':
+          _moveFiles({file.fid});
+        case 'rename':
+          _renameFile(file);
+        case 'delete':
+          _deleteFiles({file.fid});
       }
     });
   }

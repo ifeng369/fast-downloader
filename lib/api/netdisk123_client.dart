@@ -595,6 +595,34 @@ class Netdisk123Client {
     }
   }
 
+  /// 重命名（`POST /b/api/file/rename`）。
+  Future<void> renameFile(String id, String newName) async {
+    await _request('POST', '$_apiBase/file/rename', {
+      'driveId': 0,
+      'fileId': int.tryParse(id) ?? 0,
+      'fileName': newName,
+      'duplicate': 1,
+      'event': 'fileRename',
+      'operatePlace': 'right',
+      'RequestSource': null,
+    });
+  }
+
+  /// 批量移动（`POST /b/api/file/mod_pid`）。
+  Future<void> moveFiles(List<String> ids, String toParentId) async {
+    if (ids.isEmpty) return;
+    final list = ids
+        .map((id) => {'FileId': int.tryParse(id) ?? 0})
+        .toList(growable: false);
+    await _request('POST', '$_apiBase/file/mod_pid', {
+      'fileIdList': list,
+      'parentFileId': int.tryParse(toParentId) ?? 0,
+      'event': 'fileMove',
+      'operatePlace': 1,
+      'RequestSource': null,
+    });
+  }
+
   // ---------------- 下载（多通道回退，不经过客户端流量门禁） ----------------
 
   /// 诊断用：查询本月剩余流量 / 门禁状态。

@@ -507,6 +507,69 @@ class XunleiClient {
     }
   }
 
+  /// 重命名（`PATCH /drive/v1/files/{id}`，body `{"name"}`）。
+  Future<void> renameFile(String id, String newName) async {
+    await _authRequest(
+      'PATCH',
+      '$_driveBase/files/$id',
+      data: {'name': newName},
+    );
+  }
+
+  /// 批量移动（`POST /drive/v1/files:batchMove`，body `{ids, to:{parent_id,space}, space}`）。
+  Future<void> moveFiles(List<String> ids, String toParentId) async {
+    if (ids.isEmpty) return;
+    await _authRequest(
+      'POST',
+      '$_driveBase/files:batchMove',
+      data: {
+        'ids': ids,
+        'to': {'parent_id': toParentId, 'space': ''},
+        'space': '',
+      },
+    );
+  }
+
+  /// 带 token 续期/验证码刷新的通用请求包装。
+  Future<Map<String, dynamic>> _authRequest(
+    String method,
+    String url, {
+    Map<String, dynamic>? params,
+    Object? data,
+  }) async {
+    Future<Map<String, dynamic>> call() async => _parse(
+          await _dio.request<dynamic>(
+            url,
+            data: data,
+            queryParameters: params,
+            options: Options(
+              method: method,
+              headers: _authHeaders(),
+              validateStatus: (_) => true,
+            ),
+          ),
+        );
+    try {
+      return await call();
+    } on XunleiException catch (e) {
+      final retryable =
+          e.code == 4122 || e.code == 4121 || e.code == 10 || e.code == 16;
+      if (retryable) {
+        final err = await refresh();
+        if (err != null) rethrow;
+        return call();
+      }
+      if (e.code == 9 &&
+          (e.rawError == 'captcha_invalid' ||
+              e.message.contains('验证码') ||
+              e.message.contains('captcha'))) {
+        await _refreshCaptchaAtLogin(actionOf(method, url));
+        return call();
+      }
+      rethrow;
+    }
+  }
+
   /// 批量获取文件详情（含直链/媒体链接，失败项跳过）
   Future<Map<String, XunleiFile>> getDownloadFiles(
     List<(String, String)> idAndSpace,

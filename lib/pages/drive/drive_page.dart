@@ -357,7 +357,17 @@ class _DrivePageState extends State<DrivePage>
     try {
       final toFid = await Navigator.of(context).push<String>(
         MaterialPageRoute(
-          builder: (_) => MoveTargetPage(movedFids: fids),
+          builder: (_) => MoveTargetPage(
+            root: const MoveFolder('0', '全部文件'),
+            movedIds: fids,
+            loadFolders: (parent) async {
+              final files = await AppState.I.quark.listFiles(parent.id);
+              return files
+                  .where((f) => f.isDir)
+                  .map((f) => MoveFolder(f.fid, f.fileName))
+                  .toList();
+            },
+          ),
         ),
       );
       if (!mounted || toFid == null) return;
@@ -514,16 +524,9 @@ class _DrivePageState extends State<DrivePage>
               ),
         actions: _selectMode
             ? [
-                MiuixTextButton(
-                  '全选',
-                  onPressed: _selectAllFiles,
-                  colors: MiuixButtonColors(color: colors.primary, disabledColor: colors.primary, contentColor: Colors.white, disabledContentColor: Colors.white),
-                ),
-                MiuixIconButton(
-                  onPressed: _exitSelectMode,
-                  child: MiuixIcon(
-                      icon: Icons.close_rounded, tint: colors.primary),
-                ),
+                appCompactTextButton('全选', onPressed: _selectAllFiles),
+                const SizedBox(width: 4),
+                appCompactTextButton('取消', onPressed: _exitSelectMode),
               ]
             : [
                 MiuixIconButton(
@@ -610,30 +613,33 @@ class _DrivePageState extends State<DrivePage>
             MiuixText('已选 $count 项',
                 fontSize: 14, color: colors.onSurfaceContainer),
             const Spacer(),
-            MiuixTextButton(
+            if (count == 1) ...[
+              appCompactTextButton(
+                '重命名',
+                onPressed: _busy ? null : () {
+                  final file = _files.firstWhere((f) => f.fid == _selected.first);
+                  _renameFile(file);
+                },
+                color: colors.primary,
+              ),
+              const SizedBox(width: 6),
+            ],
+            appCompactTextButton(
               '删除',
               onPressed: _busy || count == 0 ? null : () => _deleteFiles(_selected),
-              colors: MiuixButtonColors(color: AppColors.red, disabledColor: AppColors.red, contentColor: Colors.white, disabledContentColor: Colors.white),
+              color: AppColors.red,
             ),
-            const SizedBox(width: 10),
-            MiuixTextButton(
+            const SizedBox(width: 6),
+            appCompactTextButton(
               '移动到',
               onPressed: _busy || count == 0 ? null : () => _moveFiles(_selected),
-              colors: MiuixButtonColors(color: colors.primary, disabledColor: colors.primary, contentColor: Colors.white, disabledContentColor: Colors.white),
+              color: colors.primary,
             ),
-            const SizedBox(width: 10),
-            MiuixButton(
+            const SizedBox(width: 6),
+            appCompactTextButton(
+              _downloading ? '下载中' : '下载($count)',
               onPressed: _downloading || count == 0 ? null : _batchDownload,
-              colors: MiuixButtonColors(
-                color: colors.primary,
-                disabledColor: colors.primaryVariant,
-                contentColor: Colors.white,
-                disabledContentColor: Colors.white,
-              ),
-              child: MiuixLoadingSwitcher(
-                loading: _downloading,
-                child: MiuixText('下载($count)', color: Colors.white, fontSize: 14),
-              ),
+              color: colors.primary,
             ),
           ],
         ),

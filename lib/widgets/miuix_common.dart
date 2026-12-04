@@ -23,6 +23,31 @@ MiuixCardColors appListCardColors(BuildContext context) {
   );
 }
 
+/// 紧凑文本按钮：网盘多选操作栏用，避免默认 40 高按钮占满一行。
+MiuixTextButton appCompactTextButton(
+  String text, {
+  required VoidCallback? onPressed,
+  Color? color,
+  Color? contentColor,
+}) {
+  final fg = contentColor ?? Colors.white;
+  return MiuixTextButton(
+    text,
+    onPressed: onPressed,
+    minWidth: 0,
+    minHeight: 32,
+    insideMargin: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+    colors: color == null
+        ? null
+        : MiuixButtonColors(
+            color: color,
+            disabledColor: color,
+            contentColor: fg,
+            disabledContentColor: fg,
+          ),
+  );
+}
+
 /// 全局 Miuix Snackbar 便捷入口。
 class MiuixToast {
   MiuixToast._();
