@@ -264,6 +264,23 @@ class _DrivePageState extends State<DrivePage>
     });
   }
 
+
+  bool _handleBack() {
+    if (_selectMode) {
+      _exitSelectMode();
+      return true;
+    }
+    if (_crumbs.length > 1) {
+      setState(() {
+        _crumbs.removeLast();
+        _pdirFid = _crumbs.last.$1;
+        _currentName = _crumbs.last.$2;
+      });
+      _load();
+      return true;
+    }
+    return false;
+  }
   void _exitSelectMode() {
     setState(() {
       _selectMode = false;
@@ -525,7 +542,14 @@ class _DrivePageState extends State<DrivePage>
   Widget build(BuildContext context) {
     super.build(context);
     final colors = MiuixTheme.of(context).colors;
-    return MiuixScaffold(
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) return;
+        if (_handleBack()) return;
+        Navigator.of(context).pop();
+      },
+      child: MiuixScaffold(
       topBar: MiuixTopAppBar(
         title: _selectMode ? '已选 ${_selected.length} 项' : '夸克网盘',
         navigationIcon: _selectMode
@@ -965,7 +989,7 @@ Future<void> _walkDrag(
           modified: st.modified.millisecondsSinceEpoch,
           relDir: rel,
         ));
-      } catch (_) {}
+      } catch (_)) {}
     }
   }
 }

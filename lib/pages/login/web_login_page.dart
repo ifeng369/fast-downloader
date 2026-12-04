@@ -87,7 +87,7 @@ class _WebLoginPageState extends State<WebLoginPage> {
     WebLoginProvider.netdisk123 => 'https://user.123pan.cn/centerlogin',
     WebLoginProvider.c139 => 'https://yun.139.com/w/#/',
     WebLoginProvider.aliyun => 'https://www.alipan.com/sign/in',
-    WebLoginProvider.tianyi => 'https://cloud.189.cn/',
+    WebLoginProvider.tianyi => 'https://cloud.189.cn/web/login.html',
   };
 
   /// 登录态 cookie 名（夸克/UC 都是 Alibaba 系，均用 __pus）

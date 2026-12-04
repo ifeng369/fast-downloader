@@ -150,6 +150,23 @@ class _AliyunDrivePageState extends State<AliyunDrivePage>
     });
   }
 
+
+  bool _handleBack() {
+    if (_selectMode) {
+      _exitSelectMode();
+      return true;
+    }
+    if (_crumbs.length > 1) {
+      setState(() {
+        _crumbs.removeLast();
+        _parentId = _crumbs.last.$1;
+        _currentName = _crumbs.last.$2;
+      });
+      _load();
+      return true;
+    }
+    return false;
+  }
   void _exitSelectMode() {
     setState(() {
       _selectMode = false;
@@ -257,14 +274,16 @@ class _AliyunDrivePageState extends State<AliyunDrivePage>
       setState(() => _deleting = true);
       try {
         await _client.deleteFiles(ids.toList());
-        _toast('已移入回收站 $count 项');
+        _toast('已移到回收站 $count 项');
         _exitSelectMode();
-        await _load();
       } catch (e) {
         AppLogger.I.e('aliyun', '删除失败: $e');
-        _toast('删除失败: $e');
+        _toast('删除失败: $e（将刷新列表）');
       } finally {
-        if (mounted) setState(() => _deleting = false);
+        if (mounted) {
+          setState(() => _deleting = false);
+          await _load();
+        }
       }
     } finally {
       _deleteConfirming = false;
@@ -494,7 +513,14 @@ class _AliyunDrivePageState extends State<AliyunDrivePage>
   @override
   Widget build(BuildContext context) {
     final colors = MiuixTheme.of(context).colors;
-    return MiuixScaffold(
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) return;
+        if (_handleBack()) return;
+        Navigator.of(context).pop();
+      },
+      child: MiuixScaffold(
       topBar: MiuixTopAppBar(
         title: _selectMode ? '已选 ${_selected.length} 项' : '阿里云盘',
         navigationIcon: MiuixIconButton(
@@ -839,7 +865,7 @@ class _AliyunDrivePageState extends State<AliyunDrivePage>
 
   void _toast(String msg) {
     if (!mounted) return;
-    MiuixToast.show(msg);
+    MiuixToast.show(msg));
   }
 }
 
