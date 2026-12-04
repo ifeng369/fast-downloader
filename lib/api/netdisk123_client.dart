@@ -581,16 +581,15 @@ class Netdisk123Client {
     final size = await file.length();
     onProgress?.call(0, size);
     final md5Hex = (await md5.bind(file.openRead()).first).toString();
-    final data = await _request('POST', '$_apiBase/file/upload_request',
-        body: {
-          'driveId': 0,
-          'duplicate': 1,
-          'etag': md5Hex,
-          'fileName': fileName,
-          'parentFileId': int.tryParse(parentId) ?? 0,
-          'size': size,
-          'type': 0,
-        });
+    final data = await _request('POST', '$_apiBase/file/upload_request', {
+      'driveId': 0,
+      'duplicate': 1,
+      'etag': md5Hex,
+      'fileName': fileName,
+      'parentFileId': int.tryParse(parentId) ?? 0,
+      'size': size,
+      'type': 0,
+    });
     final info = data['Info'] is Map
         ? (data['Info'] as Map).cast<String, dynamic>()
         : <String, dynamic>{};
@@ -614,15 +613,14 @@ class Netdisk123Client {
     const partSize = 16 * 1024 * 1024;
     final count = (size / partSize).ceil();
     final auth = await _request(
-        'POST', '$_apiBase/file/s3_repare_upload_parts_batch',
-        body: {
-          'StorageNode': storageNode,
-          'bucket': bucket,
-          'key': key,
-          'uploadId': uploadId,
-          'partNumberStart': 1,
-          'partNumberEnd': count,
-        });
+        'POST', '$_apiBase/file/s3_repare_upload_parts_batch', {
+      'StorageNode': storageNode,
+      'bucket': bucket,
+      'key': key,
+      'uploadId': uploadId,
+      'partNumberStart': 1,
+      'partNumberEnd': count,
+    });
     final rawUrls = auth['presignedUrls'] ?? auth['PresignedUrls'];
     final urls = rawUrls is Map ? rawUrls.cast<String, dynamic>() : <String, dynamic>{};
     final raf = await file.open();
@@ -655,7 +653,7 @@ class Netdisk123Client {
     } finally {
       await raf.close();
     }
-    await _request('POST', '$_apiBase/file/upload_complete/v2', body: {
+    await _request('POST', '$_apiBase/file/upload_complete/v2', {
       'StorageNode': storageNode,
       'bucket': bucket,
       'key': key,

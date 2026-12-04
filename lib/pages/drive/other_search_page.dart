@@ -358,6 +358,7 @@ class _OtherSearchPageState extends State<OtherSearchPage> {
           err = await DownloadService.addDirectUrl(
             url: xunleiUrl,
             fileName: detail.name,
+            cookie: '',
             path: base,
             maxConnections: app.xunleiConnections,
             referer: 'https://pan.xunlei.com/',
@@ -376,6 +377,7 @@ class _OtherSearchPageState extends State<OtherSearchPage> {
           err = await DownloadService.addDirectUrl(
             url: n123Url,
             fileName: item.name,
+            cookie: '',
             path: base,
             maxConnections: app.netdisk123Connections,
             referer: 'https://www.123pan.com/',
