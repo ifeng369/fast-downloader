@@ -61,24 +61,28 @@ class MePage extends StatelessWidget {
   }) {
     final theme = MiuixTheme.of(context);
     final colors = theme.colors;
-    return MiuixBasicComponent(
-      startAction: MiuixIcon(icon: icon, size: 22, tint: colors.primary),
-      endActions: <Widget>[
-        Icon(Icons.chevron_right_rounded,
-            size: 20, color: colors.onSurfaceVariantActions),
-      ],
-      insideMargin: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-      onClick: onClick,
+    return AppHover(
       enabled: enabled,
-      content: <Widget>[
-        MiuixText(title,
-            fontSize: theme.textStyles.headline1.fontSize,
-            fontWeight: FontWeight.w400,
-            color: colors.onBackground),
-        MiuixText(summary,
-            fontSize: theme.textStyles.body2.fontSize,
-            color: colors.onSurfaceVariantSummary),
-      ],
+      onTap: onClick,
+      child: MiuixBasicComponent(
+        startAction: MiuixIcon(icon: icon, size: 22, tint: colors.primary),
+        endActions: <Widget>[
+          Icon(Icons.chevron_right_rounded,
+              size: 20, color: colors.onSurfaceVariantActions),
+        ],
+        insideMargin: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        onClick: null,
+        enabled: true,
+        content: <Widget>[
+          MiuixText(title,
+              fontSize: theme.textStyles.headline1.fontSize,
+              fontWeight: FontWeight.w400,
+              color: colors.onBackground),
+          MiuixText(summary,
+              fontSize: theme.textStyles.body2.fontSize,
+              color: colors.onSurfaceVariantSummary),
+        ],
+      ),
     );
   }
 

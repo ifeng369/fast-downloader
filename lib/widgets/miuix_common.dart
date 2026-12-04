@@ -101,6 +101,7 @@ class _AppCardState extends State<AppCard> {
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 120),
         curve: Curves.easeOut,
+        clipBehavior: Clip.antiAlias,
         decoration: ShapeDecoration(color: background, shape: shape),
         child: content,
       ),
@@ -125,9 +126,66 @@ class _AppCardState extends State<AppCard> {
   }
 }
 
+/// 可点击的自定义行：悬停时使用强调色容器背景，和 [AppCard] 保持一致。
+///
+/// 用于 [MiuixBasicComponent] 这类内部自带灰色 hover 的组件：外层负责
+/// 点击与高亮，内层不再传 onClick，避免再叠一层灰色遮罩。
+class AppHover extends StatefulWidget {
+  const AppHover({
+    super.key,
+    required this.child,
+    this.onTap,
+    this.borderRadius,
+    this.enabled = true,
+  });
+
+  final Widget child;
+  final VoidCallback? onTap;
+  final BorderRadius? borderRadius;
+  final bool enabled;
+
+  @override
+  State<AppHover> createState() => _AppHoverState();
+}
+
+class _AppHoverState extends State<AppHover> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = MiuixTheme.of(context);
+    final active = widget.enabled && widget.onTap != null;
+    final background = _hovered && active
+        ? theme.colors.primaryContainer
+        : Colors.transparent;
+
+    final body = AnimatedContainer(
+      duration: const Duration(milliseconds: 120),
+      curve: Curves.easeOut,
+      decoration: BoxDecoration(
+        color: background,
+        borderRadius: widget.borderRadius,
+      ),
+      child: widget.child,
+    );
+
+    if (!active) return body;
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: widget.onTap,
+        child: body,
+      ),
+    );
+  }
+}
+
 /// 全局 Miuix Snackbar 便捷入口。
 ///
-/// Android 上改为窗口顶部浮层提示：底部 Snackbar 会挡住底部导航按钮。
+/// 普通提示统一改为窗口顶部浮层：底部 Snackbar 会挡住底部导航按钮。
 class MiuixToast {
   MiuixToast._();
 
@@ -135,8 +193,7 @@ class MiuixToast {
   static GlobalKey<NavigatorState>? navigatorKey;
 
   static void show(String msg, {String? actionLabel, VoidCallback? onAction}) {
-    if (defaultTargetPlatform == TargetPlatform.android &&
-        actionLabel == null) {
+    if (actionLabel == null) {
       _TopToast.show(msg);
       return;
     }
@@ -151,7 +208,7 @@ class MiuixToast {
   }
 }
 
-/// Android 顶部提示浮层，显示在根 Navigator 的 Overlay 上。
+/// 顶部提示浮层，显示在根 Navigator 的 Overlay 上。
 class _TopToast {
   static OverlayEntry? _entry;
 
