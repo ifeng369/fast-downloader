@@ -347,9 +347,8 @@ class _RootPageState extends State<RootPage> {
           ),
         );
       },
-    );
-    },
-    );
+    ),
+  );
   }
 
   Widget _navIcon(int index, IconData icon, bool selected) {
