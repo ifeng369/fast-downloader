@@ -10,6 +10,7 @@ import '../api/aliyun_client.dart';
 import '../api/netdisk123_client.dart';
 import '../api/quark_client.dart';
 import '../api/c139_client.dart';
+import '../api/tianyi_client.dart';
 import '../api/quark_models.dart';
 import '../api/uc_client.dart';
 import '../api/xunlei_client.dart';
@@ -17,6 +18,7 @@ import '../core/notify/upload_notifier.dart';
 import '../state/app_state.dart';
 import '../state/aliyun_state.dart';
 import '../state/c139_state.dart';
+import '../state/tianyi_state.dart';
 import '../state/netdisk123_state.dart';
 import '../state/uc_state.dart';
 import '../state/xunlei_state.dart';
@@ -28,7 +30,7 @@ enum UploadStatus { pending, uploading, paused, done, failed, canceled }
 
 enum UploadStage { queued, hashing, uploading, merging }
 
-enum UploadProvider { quark, uc, xunlei, netdisk123, c139, aliyun }
+enum UploadProvider { quark, uc, xunlei, netdisk123, c139, aliyun, tianyi }
 
 class UploadTask {
   final String id;
@@ -568,6 +570,15 @@ class UploadManager extends ChangeNotifier {
           onProgress: progress,
         );
         break;
+      case UploadProvider.tianyi:
+        await TianyiState.I.client.uploadFile(
+          file: file,
+          fileName: task.fileName,
+          parentId: targetId,
+          cancelToken: task.cancelToken,
+          onProgress: progress,
+        );
+        break;
       case UploadProvider.quark:
         return;
     }
@@ -702,6 +713,8 @@ class UploadManager extends ChangeNotifier {
         return C139State.I.client.createFolder(parentId, name);
       case UploadProvider.aliyun:
         return AliyunState.I.client.createFolder(parentId, name);
+      case UploadProvider.tianyi:
+        return TianyiState.I.client.createFolder(parentId, name);
     }
   }
 

@@ -5,6 +5,7 @@ import 'package:flutter_miuix/miuix.dart';
 
 import '../../api/aliyun_client.dart';
 import '../../api/c139_client.dart';
+import '../../api/tianyi_client.dart';
 import '../../api/netdisk123_client.dart';
 import '../../api/uc_client.dart';
 import '../../api/uc_models.dart';
@@ -12,6 +13,7 @@ import '../../api/xunlei_client.dart';
 import '../../state/aliyun_state.dart';
 import '../../state/app_state.dart';
 import '../../state/c139_state.dart';
+import '../../state/tianyi_state.dart';
 import '../../state/download_manager.dart';
 import '../../state/download_service.dart';
 import '../../state/netdisk123_state.dart';
@@ -27,6 +29,7 @@ import '../../widgets/miuix_common.dart';
 import '../../widgets/netdisk_logo.dart';
 import 'aliyun_drive_page.dart';
 import 'c139_drive_page.dart';
+import 'tianyi_drive_page.dart';
 import 'netdisk123_drive_page.dart';
 import 'uc_drive_page.dart';
 import 'xunlei_drive_page.dart';
@@ -47,8 +50,7 @@ class _SearchEntry {
   });
 }
 
-/// UC / 迅雷 / 123 网盘的搜索页。
-class OtherSearchPage extends StatefulWidget {
+/// UC / 迅雷 / 123 网盘的搜索页�?class OtherSearchPage extends StatefulWidget {
   final NetdiskProvider provider;
 
   const OtherSearchPage({super.key, required this.provider});
@@ -152,6 +154,17 @@ class _OtherSearchPageState extends State<OtherSearchPage> {
                   ))
               .toList();
           break;
+        case NetdiskProvider.tianyi:
+          final tianyiFiles = await TianyiState.I.client.searchFiles(keyword);
+          results = tianyiFiles
+              .map((f) => _SearchEntry(
+                    id: f.id,
+                    name: f.name,
+                    isDir: f.isDir,
+                    size: f.size,
+                  ))
+              .toList();
+          break;
         case NetdiskProvider.quark:
           results = [];
           break;
@@ -176,6 +189,7 @@ class _OtherSearchPageState extends State<OtherSearchPage> {
         NetdiskProvider.netdisk123 => '123 网盘',
         NetdiskProvider.c139 => '移动云盘',
         NetdiskProvider.aliyun => '阿里云盘',
+        NetdiskProvider.tianyi => '天翼云盘',
         NetdiskProvider.quark => '夸克网盘',
       };
 
@@ -203,7 +217,7 @@ class _OtherSearchPageState extends State<OtherSearchPage> {
                     controller: _controller,
                     onChanged: _onChanged,
                     onSubmitted: _search,
-                    label: '搜索 $_providerName 文件名',
+                    label: '搜索 $_providerName 文件�?,
                     singleLine: true,
                     leadingIcon: MiuixIcon(
                         icon: Icons.search_rounded,
@@ -247,8 +261,8 @@ class _OtherSearchPageState extends State<OtherSearchPage> {
     if (_keyword.isEmpty) {
       return EmptyView(
         icon: Icons.search_rounded,
-        text: '输入关键词搜索',
-        subText: '在 $_providerName 中按文件名搜索',
+        text: '输入关键词搜�?,
+        subText: '�?$_providerName 中按文件名搜�?,
       );
     }
     if (_results.isEmpty) {
@@ -303,7 +317,7 @@ class _OtherSearchPageState extends State<OtherSearchPage> {
                   ),
                   const SizedBox(height: 4),
                   MiuixText(
-                    item.isDir ? '文件夹' : formatBytes(item.size),
+                    item.isDir ? '文件�? : formatBytes(item.size),
                     color: colors.onSurfaceSecondary,
                     fontSize: 12,
                   ),
@@ -340,6 +354,10 @@ class _OtherSearchPageState extends State<OtherSearchPage> {
           initialName: item.name,
         ),
       NetdiskProvider.aliyun => AliyunDrivePage(
+          initialId: item.id,
+          initialName: item.name,
+        ),
+      NetdiskProvider.tianyi => TianyiDrivePage(
           initialId: item.id,
           initialName: item.name,
         ),
@@ -462,12 +480,28 @@ class _OtherSearchPageState extends State<OtherSearchPage> {
             userAgent: AliyunClient.pcUa,
           );
           break;
+        case NetdiskProvider.tianyi:
+          final tianyiUrl = await TianyiState.I.client.getDownloadUrl(
+            item.id,
+            item.name,
+          );
+          if (tianyiUrl.isEmpty) throw Exception('未获取到下载地址');
+          err = await DownloadService.addDirectUrl(
+            url: tianyiUrl,
+            fileName: item.name,
+            cookie: '',
+            path: base,
+            maxConnections: 8,
+            referer: 'https://cloud.189.cn/',
+            userAgent: TianyiClient.pcUa,
+          );
+          break;
         case NetdiskProvider.quark:
           return;
       }
       if (err != null) throw Exception(err);
       if (!mounted) return;
-      MiuixToast.show('已加入下载队列');
+      MiuixToast.show('已加入下载队�?);
       DownloadManager.I.startPolling();
     } catch (e) {
       AppLogger.I.e('search', '下载失败 ${item.name}: $e');

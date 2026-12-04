@@ -16,6 +16,7 @@ import 'pages/parse/parse_page.dart';
 import 'state/aliyun_state.dart';
 import 'state/app_state.dart';
 import 'state/c139_state.dart';
+import 'state/tianyi_state.dart';
 import 'state/download_manager.dart';
 import 'state/netdisk123_state.dart';
 import 'state/share_inbox.dart';
@@ -85,6 +86,7 @@ class _QuarkLiteAppState extends State<QuarkLiteApp>
     unawaited(Netdisk123State.I.init());
     unawaited(C139State.I.init());
     unawaited(AliyunState.I.init());
+    unawaited(TianyiState.I.init());
     unawaited(AutoUpdater.init(currentVersion: UpdateChecker.currentVersion));
     unawaited(_bootEngine());
     DownloadManager.I.startPolling();

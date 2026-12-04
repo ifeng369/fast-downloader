@@ -4,6 +4,7 @@ import 'package:flutter_miuix/miuix.dart';
 import '../../state/aliyun_state.dart';
 import '../../state/app_state.dart';
 import '../../state/c139_state.dart';
+import '../../state/tianyi_state.dart';
 import '../../state/netdisk123_state.dart';
 import '../../state/uc_state.dart';
 import '../../state/xunlei_state.dart';
@@ -14,12 +15,14 @@ import '../../widgets/page_title_sliver.dart';
 import '../../widgets/storage_capacity.dart';
 import '../login/aliyun_login_page.dart';
 import '../login/c139_login_page.dart';
+import '../login/tianyi_login_page.dart';
 import '../login/login_page.dart';
 import '../login/netdisk123_login_page.dart';
 import '../login/uc_login_page.dart';
 import '../login/xunlei_login_page.dart';
 import 'aliyun_drive_page.dart';
 import 'c139_drive_page.dart';
+import 'tianyi_drive_page.dart';
 import 'drive_page.dart';
 import 'netdisk123_accounts_page.dart';
 import 'uc_drive_page.dart';
@@ -38,6 +41,7 @@ class DriveHubPage extends StatelessWidget {
         Netdisk123State.I,
         C139State.I,
         AliyunState.I,
+        TianyiState.I,
       ]),
       builder: (context, _) {
         final colors = MiuixTheme.of(context).colors;
@@ -66,6 +70,8 @@ class DriveHubPage extends StatelessWidget {
                     _buildC139Card(context),
                     const SizedBox(height: 14),
                     _buildAliyunCard(context),
+                    const SizedBox(height: 14),
+                    _buildTianyiCard(context),
                     const SizedBox(height: 20),
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 4),
@@ -243,6 +249,40 @@ class DriveHubPage extends StatelessWidget {
                 danger: true,
               );
               if (ok == true) await AliyunState.I.logout();
+            }
+          : null,
+    );
+  }
+
+  Widget _buildTianyiCard(BuildContext context) {
+    final s = TianyiState.I;
+    final logged = s.isLoggedIn;
+    final name = s.username;
+    return _DriveCard(
+      iconWidget: const NetdiskLogo(
+          provider: NetdiskProvider.tianyi, size: 52, radius: 14),
+      title: '天翼云盘',
+      subtitle: logged ? (name.isNotEmpty ? '$name · 已登录' : '已登录') : '未登录，点击登录',
+      statusColor: logged ? AppColors.green : MiuixTheme.of(context).colors.onSurfaceSecondary,
+      onTap: () {
+        if (!logged) {
+          Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const TianyiLoginPage()));
+          return;
+        }
+        Navigator.of(context).push(
+            MaterialPageRoute(builder: (_) => const TianyiDrivePage()));
+      },
+      onLongPress: logged
+          ? () async {
+              final ok = await confirmMiuix(
+                context,
+                title: '退出天翼云盘',
+                content: '确定退出账号“$name”吗？',
+                confirmText: '退出',
+                danger: true,
+              );
+              if (ok == true) await TianyiState.I.logout();
             }
           : null,
     );
