@@ -26,6 +26,18 @@ String formatSpeed(num bytesPerSec) {
   return '${formatBytes(bytesPerSec)}/s';
 }
 
+/// 剩余时间：`HH:mm:ss`。速度未知时返回占位符，保证布局稳定。
+String formatEta(num remainingBytes, num bytesPerSec) {
+  if (bytesPerSec <= 0) return '--:--:--';
+  if (remainingBytes <= 0) return '00:00:00';
+  final total = (remainingBytes / bytesPerSec).ceil();
+  final hours = total ~/ 3600;
+  final minutes = (total % 3600) ~/ 60;
+  final seconds = total % 60;
+  String two(int n) => n.toString().padLeft(2, '0');
+  return '${two(hours)}:${two(minutes)}:${two(seconds)}';
+}
+
 String formatPercent(int done, int total) {
   if (total <= 0) return '--';
   return '${((done / total) * 100).clamp(0, 100).toStringAsFixed(1)}%';

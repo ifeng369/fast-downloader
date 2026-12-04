@@ -524,18 +524,43 @@ class _DownloadsPageState extends State<DownloadsPage>
               const SizedBox(height: 6),
               Row(
                 children: [
-                  MiuixText(
-                    '${formatBytes(task.downloaded)} / ${formatBytes(task.size)}',
-                    color: colors.onSurfaceSecondary,
-                    fontSize: 11,
-                  ),
-                  const Spacer(),
-                  if (task.status == GopeedStatus.running)
-                    MiuixText(
-                      formatSpeed(task.speed),
-                      color: colors.primary,
+                  SizedBox(
+                    width: 120,
+                    child: MiuixText(
+                      '${formatBytes(task.downloaded)}/${formatBytes(task.size)}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      color: colors.onSurfaceSecondary,
                       fontSize: 11,
                     ),
+                  ),
+                  Expanded(
+                    child: Center(
+                      child: task.status == GopeedStatus.running
+                          ? MiuixText(
+                              formatEta(
+                                task.size - task.downloaded,
+                                task.speed,
+                              ),
+                              color: colors.onSurfaceSecondary,
+                              fontSize: 11,
+                            )
+                          : const SizedBox.shrink(),
+                    ),
+                  ),
+                  SizedBox(
+                    width: 70,
+                    child: Align(
+                      alignment: Alignment.centerRight,
+                      child: task.status == GopeedStatus.running
+                          ? MiuixText(
+                              formatSpeed(task.speed),
+                              color: colors.primary,
+                              fontSize: 11,
+                            )
+                          : const SizedBox.shrink(),
+                    ),
+                  ),
                 ],
               ),
             ],
