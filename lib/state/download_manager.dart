@@ -128,16 +128,21 @@ class DownloadManager extends ChangeNotifier {
   Future<void> removeTask(GopeedTask task, {bool deleteFile = false}) async {
     try {
       await GopeedEngine.client.remove(task.id, force: deleteFile);
+      await AutoUpdater.onTaskRemoved(task);
     } finally {
       await _poll();
     }
   }
 
   Future<void> clearDone({bool deleteFile = false}) async {
-    final doneIds = byStatus(GopeedStatus.done).map((t) => t.id).toList();
+    final doneTasks = byStatus(GopeedStatus.done);
+    final doneIds = doneTasks.map((t) => t.id).toList();
     if (doneIds.isEmpty) return;
     try {
       await GopeedEngine.client.removeAll(ids: doneIds, force: deleteFile);
+      for (final task in doneTasks) {
+        await AutoUpdater.onTaskRemoved(task);
+      }
     } finally {
       await _poll();
     }

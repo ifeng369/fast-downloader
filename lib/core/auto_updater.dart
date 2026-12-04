@@ -31,6 +31,9 @@ class AutoUpdater {
   /// 防止一轮轮询里重复触发安装
   static bool _busy = false;
 
+  /// 连续多少轮轮询没找到更新包任务；用于清理被删除的任务记录
+  static int _missingPolls = 0;
+
   /// Android：等用户授予「安装未知应用」后，回到前台重试的安装包路径
   static String? _retryPath;
 
@@ -54,7 +57,7 @@ class AutoUpdater {
 
   /// 是否有同一版本的更新包等待下载/安装（避免每次启动重复弹窗）
   static bool isPendingVersion(String version) =>
-      _pendingVersion != null && _pendingVersion == version;
+      _pendingFile != null && _pendingVersion == version;
 
   /// 更新包已加入下载队列
   static Future<void> markPending({
@@ -97,34 +100,73 @@ class AutoUpdater {
       await clearPending();
       return;
     }
-    for (final task in tasks) {
-      if (task.status != GopeedStatus.done) continue;
-      if (!_matches(task, file)) {
-        AppLogger.I.i(
-          'update',
-          '已完成任务不匹配更新包: name=${task.name} path=${task.filePath}（等待 $file）',
-        );
-        continue;
-      }
-      _busy = true;
-      try {
-        final path = await _resolvePath(task, file);
-        if (path == null) {
-          AppLogger.I.w('update', '更新包已下载但找不到文件: $file');
-          await clearPending();
-          return;
-        }
-        // 先清标记，避免安装被取消后每轮轮询都重复拉起
+    final matches = tasks.where((task) => _matches(task, file)).toList();
+    if (matches.isEmpty) {
+      // 更新任务可能被用户删除；连续几轮确认后清掉记录，避免「检查更新」一直提示正在下载。
+      _missingPolls++;
+      if (_missingPolls >= 3) {
+        AppLogger.I.i('update', '更新包任务不存在，清除待安装记录: $file');
         await clearPending();
-        await _install(path);
-      } catch (e) {
-        AppLogger.I.e('update', '自动安装失败: $e');
-        MiuixToast.show('自动安装失败：$e');
-      } finally {
-        _busy = false;
+        _missingPolls = 0;
       }
       return;
     }
+    _missingPolls = 0;
+
+    GopeedTask? done;
+    var hasPendingTask = false;
+    var hasFailedTask = false;
+    for (final task in matches) {
+      if (task.status == GopeedStatus.done) {
+        done = task;
+        break;
+      }
+      if (task.status == GopeedStatus.error) {
+        hasFailedTask = true;
+        continue;
+      }
+      if (task.status == GopeedStatus.ready ||
+          task.status == GopeedStatus.running ||
+          task.status == GopeedStatus.wait ||
+          task.status == GopeedStatus.pause) {
+        hasPendingTask = true;
+      }
+    }
+    if (done == null) {
+      if (hasPendingTask) return;
+      if (hasFailedTask) {
+        AppLogger.I.w('update', '更新包下载失败，清除待安装记录: $file');
+        await clearPending();
+      }
+      return;
+    }
+
+    _busy = true;
+    try {
+      final path = await _resolvePath(done, file);
+      if (path == null) {
+        AppLogger.I.w('update', '更新包已下载但找不到文件: $file');
+        await clearPending();
+        return;
+      }
+      // 先清标记，避免安装被取消后每轮轮询都重复拉起
+      await clearPending();
+      await _install(path);
+    } catch (e) {
+      AppLogger.I.e('update', '自动安装失败: $e');
+      MiuixToast.show('自动安装失败：$e');
+    } finally {
+      _busy = false;
+    }
+  }
+
+  /// 用户删除下载任务时，如果正是待安装的更新包，立即清掉待安装记录。
+  static Future<void> onTaskRemoved(GopeedTask task) async {
+    final file = _pendingFile;
+    if (file == null || !_matches(task, file)) return;
+    AppLogger.I.i('update', '更新包任务已删除，清除待安装记录: $file');
+    _missingPolls = 0;
+    await clearPending();
   }
 
   /// 从系统设置页返回后，重试因权限被中断的安装
