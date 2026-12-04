@@ -1,6 +1,9 @@
 import 'dart:convert';
+import 'dart:io';
 import 'dart:math';
+import 'dart:typed_data';
 
+import 'package:crypto/crypto.dart';
 import 'package:dio/dio.dart';
 
 import '../utils/app_logger.dart';
@@ -531,6 +534,137 @@ class Netdisk123Client {
       if (next == '-1' || (list is List && list.isEmpty)) break;
     }
     return files;
+  }
+
+  /// 搜索文件。123 的列表接口用 `SearchData` 承载关键词。
+  Future<List<Netdisk123File>> searchFiles(String keyword) async {
+    final files = <Netdisk123File>[];
+    var page = 1;
+    for (var i = 0; i < 20; i++) {
+      final map = await _get('$_apiBase/file/list/new',
+          params: {
+            'driveId': '0',
+            'limit': '100',
+            'next': '0',
+            'orderBy': 'file_id',
+            'orderDirection': 'desc',
+            'parentFileId': '0',
+            'trashed': 'false',
+            'SearchData': keyword,
+            'Page': '$page',
+            'OnlyLookAbnormalFile': '0',
+            'event': 'homeListFile',
+            'operateType': '4',
+            'inDirectSpace': 'false',
+          });
+      final list = map['InfoList'];
+      if (list is List) {
+        for (final item in list.whereType<Map>()) {
+          files.add(Netdisk123File.fromJson(item.cast<String, dynamic>()));
+        }
+      }
+      final next = toStr(map['Next']);
+      page++;
+      if (next == '-1' || (list is List && list.isEmpty)) break;
+    }
+    return files;
+  }
+
+  /// 上传单个文件（MD5 秒传 + 预签名分片直传）。
+  Future<void> uploadFile({
+    required File file,
+    required String fileName,
+    required String parentId,
+    CancelToken? cancelToken,
+    void Function(int sent, int total)? onProgress,
+  }) async {
+    final size = await file.length();
+    onProgress?.call(0, size);
+    final md5Hex = (await md5.bind(file.openRead()).first).toString();
+    final data = await _request('POST', '$_apiBase/file/upload_request',
+        body: {
+          'driveId': 0,
+          'duplicate': 1,
+          'etag': md5Hex,
+          'fileName': fileName,
+          'parentFileId': int.tryParse(parentId) ?? 0,
+          'size': size,
+          'type': 0,
+        });
+    final info = data['Info'] is Map
+        ? (data['Info'] as Map).cast<String, dynamic>()
+        : <String, dynamic>{};
+    if (data['Reuse'] == true || info['Reuse'] == true) {
+      onProgress?.call(size, size);
+      return;
+    }
+    String pick(String key) {
+      final v = data[key] ?? info[key];
+      return v == null ? '' : v.toString();
+    }
+
+    final uploadId = pick('UploadId');
+    final key = pick('Key');
+    final bucket = pick('Bucket');
+    final storageNode = pick('StorageNode');
+    final fileId = pick('FileId');
+    if (uploadId.isEmpty || key.isEmpty || bucket.isEmpty) {
+      throw Netdisk123Exception(-1, '当前 123 账号未返回可用的上传会话');
+    }
+    const partSize = 16 * 1024 * 1024;
+    final count = (size / partSize).ceil();
+    final auth = await _request(
+        'POST', '$_apiBase/file/s3_repare_upload_parts_batch',
+        body: {
+          'StorageNode': storageNode,
+          'bucket': bucket,
+          'key': key,
+          'uploadId': uploadId,
+          'partNumberStart': 1,
+          'partNumberEnd': count,
+        });
+    final rawUrls = auth['presignedUrls'] ?? auth['PresignedUrls'];
+    final urls = rawUrls is Map ? rawUrls.cast<String, dynamic>() : <String, dynamic>{};
+    final raf = await file.open();
+    try {
+      for (var i = 0; i < count; i++) {
+        if (cancelToken?.isCancelled == true) return;
+        final url = urls['${i + 1}']?.toString() ?? '';
+        if (url.isEmpty) {
+          throw Netdisk123Exception(-1, '未获取到第 ${i + 1} 个分片上传地址');
+        }
+        final start = i * partSize;
+        final len = partSize < size - start ? partSize : size - start;
+        final bytes = await raf.read(len);
+        final put = await _dio.put<dynamic>(
+          url,
+          data: bytes,
+          options: Options(
+            headers: {'Content-Type': 'application/octet-stream'},
+            validateStatus: (_) => true,
+            receiveTimeout: const Duration(seconds: 120),
+          ),
+          cancelToken: cancelToken,
+        );
+        if (put.statusCode != 200) {
+          throw Netdisk123Exception(
+              put.statusCode ?? -1, '上传分片 ${i + 1} 失败');
+        }
+        onProgress?.call(start + len, size);
+      }
+    } finally {
+      await raf.close();
+    }
+    await _request('POST', '$_apiBase/file/upload_complete/v2', body: {
+      'StorageNode': storageNode,
+      'bucket': bucket,
+      'key': key,
+      'uploadId': uploadId,
+      'fileId': fileId,
+      'fileSize': size,
+      'isMultipart': true,
+    });
+    onProgress?.call(size, size);
   }
 
   /// 转存分享文件到自己的网盘（网页端「保存到我的网盘」同一路径）。

@@ -5,20 +5,33 @@ import '../../api/xunlei_client.dart';
 import '../../state/app_state.dart';
 import '../../state/download_manager.dart';
 import '../../state/download_service.dart';
+import '../../state/upload_manager.dart';
 import '../../state/xunlei_state.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/app_logger.dart';
 import '../../utils/format.dart';
+import '../../utils/upload_picker.dart';
 import '../../widgets/empty_view.dart';
 import '../../widgets/file_icon.dart';
 import '../../widgets/file_list_anim.dart';
 import '../../widgets/miuix_common.dart';
+import '../../widgets/netdisk_logo.dart';
 import '../login/xunlei_login_page.dart';
 import 'move_target_page.dart';
+import 'other_search_page.dart';
 
 /// 迅雷云盘文件浏览页（面包屑导航 + 多选批量下载）
 class XunleiDrivePage extends StatefulWidget {
-  const XunleiDrivePage({super.key});
+  final String? initialId;
+  final String? initialSpace;
+  final String? initialName;
+
+  const XunleiDrivePage({
+    super.key,
+    this.initialId,
+    this.initialSpace,
+    this.initialName,
+  });
 
   @override
   State<XunleiDrivePage> createState() => _XunleiDrivePageState();
@@ -26,10 +39,10 @@ class XunleiDrivePage extends StatefulWidget {
 
 class _XunleiDrivePageState extends State<XunleiDrivePage> {
   List<XunleiFile> _files = [];
-  String _parentId = XunleiClient.rootParentId;
-  String _space = XunleiClient.rootSpace;
-  String _currentName = '全部文件';
-  final List<(String, String, String)> _crumbs = [(XunleiClient.rootParentId, XunleiClient.rootSpace, '全部文件')];
+  late String _parentId;
+  late String _space;
+  late String _currentName;
+  final List<(String, String, String)> _crumbs = [];
   bool _loading = false;
   String? _error;
 
@@ -44,7 +57,40 @@ class _XunleiDrivePageState extends State<XunleiDrivePage> {
   @override
   void initState() {
     super.initState();
+    _parentId = widget.initialId ?? XunleiClient.rootParentId;
+    _space = widget.initialSpace ?? XunleiClient.rootSpace;
+    _currentName = widget.initialName ?? '全部文件';
+    _crumbs.add((XunleiClient.rootParentId, XunleiClient.rootSpace, '全部文件'));
+    if (_parentId != XunleiClient.rootParentId) {
+      _crumbs.add((_parentId, _space, _currentName));
+    }
     _load();
+  }
+
+  void _openSearch() {
+    Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => const OtherSearchPage(provider: NetdiskProvider.xunlei),
+    ));
+  }
+
+  Future<void> _showUploadMenu() async {
+    final action = await MiuixActionSheet.show<String>(
+      context,
+      title: '上传到「$_currentName」',
+      actions: [
+        (icon: Icons.upload_file_rounded, text: '上传文件', value: 'file', color: null),
+      ],
+    );
+    if (action != 'file') return;
+    final sources = await UploadPicker.pickFiles();
+    if (sources.isEmpty) return;
+    UploadManager.I.addFiles(
+      sources,
+      _parentId,
+      provider: UploadProvider.xunlei,
+      space: _space,
+    );
+    _toast('已加入 ${sources.length} 个上传任务，可在「上传」页查看');
   }
 
   Future<void> _load() async {
@@ -355,6 +401,16 @@ class _XunleiDrivePageState extends State<XunleiDrivePage> {
                 appCompactTextButton('取消', onPressed: _exitSelectMode),
               ]
             : [
+                MiuixIconButton(
+                  onPressed: _openSearch,
+                  child: MiuixIcon(
+                      icon: Icons.search_rounded, tint: colors.primary),
+                ),
+                MiuixIconButton(
+                  onPressed: _showUploadMenu,
+                  child: MiuixIcon(
+                      icon: Icons.upload_rounded, tint: colors.primary),
+                ),
                 MiuixIconButton(
                   onPressed: _load,
                   child: MiuixIcon(

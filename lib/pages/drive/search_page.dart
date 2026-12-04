@@ -121,7 +121,7 @@ class _SearchPageState extends State<SearchPage> {
             children: [
               Expanded(
                 child: SizedBox(
-                  height: 40,
+                  height: 52,
                   child: MiuixLabelField(
                     controller: _controller,
                     onChanged: _onChanged,

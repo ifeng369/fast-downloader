@@ -6,7 +6,9 @@ import '../../state/app_state.dart';
 import '../../state/download_manager.dart';
 import '../../state/download_service.dart';
 import '../../state/netdisk123_state.dart';
+import '../../state/upload_manager.dart';
 import '../../theme/app_theme.dart';
+import '../../utils/upload_picker.dart';
 import 'move_target_page.dart';
 import 'netdisk123_diag_page.dart';
 import 'netdisk123_pay_page.dart';
@@ -16,11 +18,16 @@ import '../../widgets/empty_view.dart';
 import '../../widgets/file_icon.dart';
 import '../../widgets/file_list_anim.dart';
 import '../../widgets/miuix_common.dart';
+import '../../widgets/netdisk_logo.dart';
 import '../login/netdisk123_login_page.dart';
+import 'other_search_page.dart';
 
 /// 123 网盘文件浏览页（面包屑导航 + 多选批量下载）
 class Netdisk123DrivePage extends StatefulWidget {
-  const Netdisk123DrivePage({super.key});
+  final String? initialId;
+  final String? initialName;
+
+  const Netdisk123DrivePage({super.key, this.initialId, this.initialName});
 
   @override
   State<Netdisk123DrivePage> createState() => _Netdisk123DrivePageState();
@@ -28,11 +35,9 @@ class Netdisk123DrivePage extends StatefulWidget {
 
 class _Netdisk123DrivePageState extends State<Netdisk123DrivePage> {
   List<Netdisk123File> _files = [];
-  String _parentId = Netdisk123Client.rootParentId;
-  String _currentName = '全部文件';
-  final List<(String, String)> _crumbs = [
-    (Netdisk123Client.rootParentId, '全部文件'),
-  ];
+  late String _parentId;
+  late String _currentName;
+  final List<(String, String)> _crumbs = [];
   bool _loading = false;
   String? _error;
 
@@ -47,7 +52,39 @@ class _Netdisk123DrivePageState extends State<Netdisk123DrivePage> {
   @override
   void initState() {
     super.initState();
+    _parentId = widget.initialId ?? Netdisk123Client.rootParentId;
+    _currentName = widget.initialName ?? '全部文件';
+    _crumbs.add((Netdisk123Client.rootParentId, '全部文件'));
+    if (_parentId != Netdisk123Client.rootParentId) {
+      _crumbs.add((_parentId, _currentName));
+    }
     _load();
+  }
+
+  void _openSearch() {
+    Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) =>
+          const OtherSearchPage(provider: NetdiskProvider.netdisk123),
+    ));
+  }
+
+  Future<void> _showUploadMenu() async {
+    final action = await MiuixActionSheet.show<String>(
+      context,
+      title: '上传到「$_currentName」',
+      actions: [
+        (icon: Icons.upload_file_rounded, text: '上传文件', value: 'file', color: null),
+      ],
+    );
+    if (action != 'file') return;
+    final sources = await UploadPicker.pickFiles();
+    if (sources.isEmpty) return;
+    UploadManager.I.addFiles(
+      sources,
+      _parentId,
+      provider: UploadProvider.netdisk123,
+    );
+    _toast('已加入 ${sources.length} 个上传任务，可在「上传」页查看');
   }
 
   Future<void> _load() async {
@@ -472,6 +509,16 @@ class _Netdisk123DrivePageState extends State<Netdisk123DrivePage> {
                 appCompactTextButton('取消', onPressed: _exitSelectMode),
               ]
             : [
+                MiuixIconButton(
+                  onPressed: _openSearch,
+                  child: MiuixIcon(
+                      icon: Icons.search_rounded, tint: colors.primary),
+                ),
+                MiuixIconButton(
+                  onPressed: _showUploadMenu,
+                  child: MiuixIcon(
+                      icon: Icons.upload_rounded, tint: colors.primary),
+                ),
                 MiuixIconButton(
                   onPressed: _openDiag,
                   child: MiuixIcon(

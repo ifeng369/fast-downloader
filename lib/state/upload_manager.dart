@@ -6,10 +6,16 @@ import 'package:crypto/crypto.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 
+import '../api/netdisk123_client.dart';
 import '../api/quark_client.dart';
 import '../api/quark_models.dart';
+import '../api/uc_client.dart';
+import '../api/xunlei_client.dart';
 import '../core/notify/upload_notifier.dart';
 import '../state/app_state.dart';
+import '../state/netdisk123_state.dart';
+import '../state/uc_state.dart';
+import '../state/xunlei_state.dart';
 import '../utils/app_logger.dart';
 import '../utils/mime.dart';
 import '../utils/upload_picker.dart';
@@ -17,6 +23,8 @@ import '../utils/upload_picker.dart';
 enum UploadStatus { pending, uploading, paused, done, failed, canceled }
 
 enum UploadStage { queued, hashing, uploading, merging }
+
+enum UploadProvider { quark, uc, xunlei, netdisk123 }
 
 class UploadTask {
   final String id;
@@ -58,6 +66,11 @@ class UploadTask {
   /// 是否已完成哈希计算（暂停在哈希阶段时置 false，恢复需重算）
   bool hashingDone = false;
 
+  /// 目标网盘与目录（非夸克上传使用客户端自带上传流程）
+  final UploadProvider provider;
+  final String targetId;
+  final String space;
+
   // 速度采样用（仅管理器中读写）
   int lastSampleBytes = 0;
   DateTime lastSampleTs = DateTime.now();
@@ -69,6 +82,9 @@ class UploadTask {
     required this.size,
     this.relDir = '',
     this.isDirOnly = false,
+    this.provider = UploadProvider.quark,
+    this.targetId = '0',
+    this.space = '',
     this.status = UploadStatus.pending,
     this.stage = UploadStage.queued,
     this.uploadedBytes = 0,
@@ -143,7 +159,12 @@ class UploadManager extends ChangeNotifier {
   // ---------------- 入队 ----------------
 
   /// 添加多个文件上传任务（目标为当前网盘目录）
-  void addFiles(List<UploadSource> sources, String targetDirFid) {
+  void addFiles(
+    List<UploadSource> sources,
+    String targetDirFid, {
+    UploadProvider provider = UploadProvider.quark,
+    String space = '',
+  }) {
     if (sources.isEmpty) return;
     _beginBatch(targetDirFid, null);
     for (final s in sources) {
@@ -152,6 +173,9 @@ class UploadManager extends ChangeNotifier {
         fileName: s.name,
         localPath: s.path,
         size: s.size,
+        provider: provider,
+        targetId: targetDirFid,
+        space: space,
       ));
     }
     notifyListeners();
@@ -164,6 +188,8 @@ class UploadManager extends ChangeNotifier {
     required List<String> emptyDirs,
     required String targetDirFid,
     required String rootFolderName,
+    UploadProvider provider = UploadProvider.quark,
+    String space = '',
   }) {
     if (files.isEmpty && emptyDirs.isEmpty) return;
     _beginBatch(targetDirFid, rootFolderName);
@@ -174,6 +200,9 @@ class UploadManager extends ChangeNotifier {
         localPath: s.path,
         size: s.size,
         relDir: s.relDir,
+        provider: provider,
+        targetId: targetDirFid,
+        space: space,
       ));
     }
     for (final rel in emptyDirs) {
@@ -184,6 +213,9 @@ class UploadManager extends ChangeNotifier {
         size: 0,
         relDir: rel,
         isDirOnly: true,
+        provider: provider,
+        targetId: targetDirFid,
+        space: space,
       ));
     }
     notifyListeners();
@@ -366,6 +398,11 @@ class UploadManager extends ChangeNotifier {
       task.size = stat.size;
       final mime = mimeFor(task.fileName);
 
+      if (task.provider != UploadProvider.quark) {
+        await _uploadWithProvider(task, file);
+        return;
+      }
+
       // 1. 计算 md5/sha1（供秒传校验；分块推进进度）
       //    暂停后恢复时保留哈希结果，直接跳过
       if (!task.hashingDone) {
@@ -468,6 +505,56 @@ class UploadManager extends ChangeNotifier {
       await raf?.close();
       task.cancelToken = null;
     }
+  }
+
+  Future<void> _uploadWithProvider(UploadTask task, File file) async {
+    task.stage = UploadStage.uploading;
+    task.uploadedBytes = 0;
+    notifyListeners();
+    void progress(int sent, int total) {
+      task.uploadedBytes = sent.clamp(0, total);
+      notifyListeners();
+    }
+
+    switch (task.provider) {
+      case UploadProvider.uc:
+        await UcState.I.client.uploadFile(
+          file: file,
+          fileName: task.fileName,
+          pdirFid: task.targetId,
+          cancelToken: task.cancelToken,
+          onProgress: progress,
+        );
+        break;
+      case UploadProvider.xunlei:
+        await XunleiState.I.client.uploadFile(
+          file: file,
+          fileName: task.fileName,
+          parentId: task.targetId,
+          space: task.space,
+          cancelToken: task.cancelToken,
+          onProgress: progress,
+        );
+        break;
+      case UploadProvider.netdisk123:
+        await Netdisk123State.I.client.uploadFile(
+          file: file,
+          fileName: task.fileName,
+          parentId: task.targetId,
+          cancelToken: task.cancelToken,
+          onProgress: progress,
+        );
+        break;
+      case UploadProvider.quark:
+        return;
+    }
+    if (task.cancelRequested) {
+      task.status = UploadStatus.canceled;
+      notifyListeners();
+      return;
+    }
+    task.stage = UploadStage.merging;
+    _finishDone(task);
   }
 
   void _finishDone(UploadTask task) {

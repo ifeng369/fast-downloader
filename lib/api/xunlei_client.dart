@@ -1,4 +1,7 @@
 import 'dart:convert';
+import 'dart:io';
+import 'dart:math' as math;
+import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 import 'package:dio/dio.dart';
@@ -462,6 +465,255 @@ class XunleiClient {
     return files;
   }
 
+  /// 搜索文件（迅雷网页端没有公开的全局搜索接口，这里做有上限的递归遍历）。
+  Future<List<XunleiFile>> searchFiles(String keyword,
+      {String parentId = rootParentId,
+      String space = rootSpace,
+      int maxResults = 300,
+      int maxFolders = 120}) async {
+    final q = keyword.trim().toLowerCase();
+    if (q.isEmpty) return [];
+    final results = <XunleiFile>[];
+    final queue = <(String, String)>[(parentId, space)];
+    final visited = <String>{'$space:$parentId'};
+    var folders = 0;
+    while (queue.isNotEmpty && results.length < maxResults && folders < maxFolders) {
+      final (id, sp) = queue.removeAt(0);
+      folders++;
+      List<XunleiFile> list;
+      try {
+        list = await listFiles(id, space: sp);
+      } catch (_) {
+        continue;
+      }
+      for (final f in list) {
+        if (f.name.toLowerCase().contains(q)) {
+          results.add(f);
+          if (results.length >= maxResults) break;
+        }
+        if (f.isDir && visited.add('${f.space}:${f.id}')) {
+          queue.add((f.id, f.space));
+        }
+      }
+    }
+    return results;
+  }
+
+  /// 上传单个文件：计算 GCID → 申请 resumable 会话 → OSS 分片直传。
+  Future<void> uploadFile({
+    required File file,
+    required String fileName,
+    required String parentId,
+    String space = '',
+    CancelToken? cancelToken,
+    void Function(int sent, int total)? onProgress,
+  }) async {
+    final size = await file.length();
+    onProgress?.call(0, size);
+
+    // GCID：分块 SHA1，拼接原始摘要后再 SHA1
+    var blockSize = 0x40000;
+    while (size / blockSize > 0x200 && blockSize < 0x200000) {
+      blockSize *= 2;
+    }
+    final digests = <int>[];
+    for (var start = 0; start < size; start += blockSize) {
+      if (cancelToken?.isCancelled == true) return;
+      final end = math.min(size, start + blockSize);
+      final digest = await sha1.bind(file.openRead(start, end)).first;
+      digests.addAll(digest.bytes);
+      onProgress?.call(end, size);
+    }
+    final gcid = sha1.convert(digests).toString().toUpperCase();
+
+    final raw = await _authRequest('POST', '$_driveBase/files',
+        data: {
+          'kind': 'drive#file',
+          'parent_id': parentId,
+          'name': fileName,
+          'size': size,
+          'hash': gcid,
+          'upload_type': 'UPLOAD_TYPE_RESUMABLE',
+          'space': space,
+        },
+        cancelToken: cancelToken);
+    final task = raw['data'] is Map
+        ? (raw['data'] as Map).cast<String, dynamic>()
+        : raw;
+    final resumable = task['resumable'];
+    final params = resumable is Map && resumable['params'] is Map
+        ? (resumable['params'] as Map).cast<String, dynamic>()
+        : <String, dynamic>{};
+    final fileObj = task['file'];
+    final fileId = fileObj is Map
+        ? toStr(fileObj['id'])
+        : toStr(task['id']);
+    if (params.isNotEmpty) {
+      await _ossUpload(
+        file: file,
+        endpoint: toStr(params['endpoint']),
+        bucket: toStr(params['bucket']),
+        object: toStr(params['key']),
+        access: toStr(params['access_key_id']),
+        secret: toStr(params['access_key_secret']),
+        token: toStr(params['security_token']),
+        cancelToken: cancelToken,
+        onProgress: onProgress,
+      );
+    }
+    // 秒传/落库可能异步，轮询目标目录确认
+    if (fileId.isEmpty) {
+      for (var i = 0; i < 8; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 750));
+        final list = await listFiles(parentId,
+            space: space.isEmpty ? rootSpace : space);
+        if (list.any((f) => !f.isDir && f.name == fileName)) break;
+      }
+    }
+    onProgress?.call(size, size);
+  }
+
+  Future<Response<dynamic>> _ossRequest(
+    String method,
+    String url, {
+    required String bucket,
+    required String object,
+    required String access,
+    required String secret,
+    required String token,
+    Map<String, String> query = const {},
+    Object? body,
+    String contentType = 'application/xml',
+    CancelToken? cancelToken,
+  }) async {
+    final date = HttpDate.format(DateTime.now().toUtc());
+    final keys = query.keys.toList()..sort();
+    final canonical = keys
+        .map((k) => query[k]!.isEmpty ? k : '$k=${query[k]}')
+        .join('&');
+    final resource = '/$bucket/$object${canonical.isEmpty ? '' : '?$canonical'}';
+    final signed = '$method\n\n$contentType\n$date\n'
+        '${token.isEmpty ? '' : 'x-oss-security-token:$token\n'}$resource';
+    final signature = base64Encode(
+        Hmac(sha1, utf8.encode(secret)).convert(utf8.encode(signed)).bytes);
+    return _dio.request<dynamic>(
+      url,
+      data: body,
+      options: Options(
+        method: method,
+        headers: {
+          'Authorization': 'OSS $access:$signature',
+          'Date': date,
+          'Content-Type': contentType,
+          if (token.isNotEmpty) 'x-oss-security-token': token,
+        },
+        validateStatus: (_) => true,
+        receiveTimeout: const Duration(seconds: 120),
+      ),
+      cancelToken: cancelToken,
+    );
+  }
+
+  Future<void> _ossUpload({
+    required File file,
+    required String endpoint,
+    required String bucket,
+    required String object,
+    required String access,
+    required String secret,
+    required String token,
+    CancelToken? cancelToken,
+    void Function(int sent, int total)? onProgress,
+  }) async {
+    if ([endpoint, bucket, object, access, secret].any((e) => e.isEmpty)) {
+      throw XunleiException(-1, '迅雷未返回完整上传凭据');
+    }
+    var base = Uri.parse(
+        endpoint.contains('://') ? endpoint : 'https://$endpoint');
+    if (!base.host.startsWith('$bucket.')) {
+      base = base.replace(host: '$bucket.${base.host}');
+    }
+    final uri = base.replace(
+        pathSegments: object.split('/'), query: null, fragment: null);
+    final size = await file.length();
+
+    Future<Response<dynamic>> req(
+      String method,
+      String url, {
+      Map<String, String> query = const {},
+      Object? body,
+      String type = 'application/xml',
+    }) =>
+        _ossRequest(method, url,
+            bucket: bucket,
+            object: object,
+            access: access,
+            secret: secret,
+            token: token,
+            query: query,
+            body: body,
+            contentType: type,
+            cancelToken: cancelToken);
+
+    if (size == 0) {
+      final r = await req('PUT', uri.toString(),
+          body: Uint8List(0), type: 'application/octet-stream');
+      if (r.statusCode != 200) {
+        throw XunleiException(r.statusCode ?? -1, '上传空文件失败');
+      }
+      return;
+    }
+    final init = await req('POST', '$uri?uploads');
+    if (init.statusCode != 200) {
+      throw XunleiException(init.statusCode ?? -1, '创建分片上传任务失败');
+    }
+    final uploadId = _xmlValue(init.data?.toString() ?? '', 'UploadId');
+    if (uploadId.isEmpty) {
+      throw XunleiException(-1, '迅雷未返回上传任务 ID');
+    }
+    final partSize = math.max(8 * 1024 * 1024, (size / 9000).ceil());
+    final count = (size / partSize).ceil();
+    final etags = List<String>.filled(count, '');
+    final raf = await file.open();
+    try {
+      for (var i = 0; i < count; i++) {
+        if (cancelToken?.isCancelled == true) return;
+        final start = i * partSize;
+        final len = math.min(partSize, size - start);
+        final bytes = await raf.read(len);
+        final r = await req(
+            'PUT', '$uri?partNumber=${i + 1}&uploadId=$uploadId',
+            body: bytes, type: 'application/octet-stream');
+        if (r.statusCode != 200) {
+          throw XunleiException(r.statusCode ?? -1, '上传分片 ${i + 1} 失败');
+        }
+        final etag = (r.headers.value('etag') ?? '').replaceAll('"', '');
+        etags[i] = etag;
+        onProgress?.call(start + len, size);
+      }
+    } finally {
+      await raf.close();
+    }
+    final xml = '<CompleteMultipartUpload>'
+        '${[for (var i = 0; i < etags.length; i++) '<Part><PartNumber>${i + 1}</PartNumber><ETag>${etags[i]}</ETag></Part>'].join()}'
+        '</CompleteMultipartUpload>';
+    final done = await req('POST', '$uri?uploadId=$uploadId', body: xml);
+    if (done.statusCode != 200 || done.data.toString().contains('<Error>')) {
+      throw XunleiException(done.statusCode ?? -1, '合并上传分片失败');
+    }
+  }
+
+  static String _xmlValue(String text, String tag) {
+    final value =
+        RegExp('<$tag>([\\s\\S]*?)</$tag>').firstMatch(text)?.group(1) ?? '';
+    return value
+        .replaceAll('&lt;', '<')
+        .replaceAll('&gt;', '>')
+        .replaceAll('&quot;', '"')
+        .replaceAll('&apos;', "'")
+        .replaceAll('&amp;', '&');
+  }
+
   /// 获取文件详情（含高速下载直链）
   Future<XunleiFile> getFileDetail(String id, {String space = ''}) async {
     final map = await _authGet(
@@ -536,6 +788,7 @@ class XunleiClient {
     String url, {
     Map<String, dynamic>? params,
     Object? data,
+    CancelToken? cancelToken,
   }) async {
     Future<Map<String, dynamic>> call() async => _parse(
           await _dio.request<dynamic>(
@@ -547,6 +800,7 @@ class XunleiClient {
               headers: _authHeaders(),
               validateStatus: (_) => true,
             ),
+            cancelToken: cancelToken,
           ),
         );
     try {

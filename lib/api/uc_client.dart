@@ -1,9 +1,13 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
 
+import 'package:crypto/crypto.dart';
 import 'package:dio/dio.dart';
 
 import '../utils/types.dart';
+import 'quark_models.dart';
 import 'uc_models.dart';
 
 class UcException implements Exception {
@@ -99,6 +103,7 @@ class UcClient {
     Map<String, dynamic>? params,
     Object? data,
     String? userAgent,
+    CancelToken? cancelToken,
   }) async {
     final headers = <String, dynamic>{
       'Accept': 'application/json, text/plain, */*',
@@ -117,6 +122,7 @@ class UcClient {
         headers: headers,
         validateStatus: (_) => true,
       ),
+      cancelToken: cancelToken,
     );
     _mergeSetCookie(resp);
     return resp;
@@ -176,8 +182,10 @@ class UcClient {
     String url, {
     Map<String, dynamic>? params,
     String? userAgent,
+    CancelToken? cancelToken,
   }) async {
-    final resp = await _request('GET', url, params: params, userAgent: userAgent);
+    final resp = await _request('GET', url,
+        params: params, userAgent: userAgent, cancelToken: cancelToken);
     return _check(_parseBody(resp));
   }
 
@@ -186,9 +194,13 @@ class UcClient {
     Map<String, dynamic>? params,
     Object? data,
     String? userAgent,
+    CancelToken? cancelToken,
   }) async {
     final resp = await _request('POST', url,
-        params: params, data: data, userAgent: userAgent);
+        params: params,
+        data: data,
+        userAgent: userAgent,
+        cancelToken: cancelToken);
     return _check(_parseBody(resp));
   }
 
@@ -236,6 +248,26 @@ class UcClient {
     return files;
   }
 
+  /// 搜索文件（同一套 clouddrive 协议）。
+  Future<List<UcFile>> searchFiles(String keyword,
+      {int page = 1, int size = 50}) async {
+    final resp = await _request('GET', '$api/file/search', params: {
+      'q': keyword,
+      '_page': page,
+      '_size': size,
+      '_fetch_total': 1,
+      '_sort': 'file_type:asc,updated_at:desc',
+      '_is_hl': 1,
+    });
+    final data = _check(_parseBody(resp));
+    final list = data is Map ? data['list'] : null;
+    if (list is! List) return [];
+    return list
+        .whereType<Map>()
+        .map((e) => UcFile.fromJson(e.cast<String, dynamic>()))
+        .toList();
+  }
+
   /// 批量获取下载直链。返回 (直链列表, 含最新 `__puus` 的 cookie)。
   Future<(List<UcDownloadInfo>, String)> getDownloadInfo(
       List<String> fids) async {
@@ -279,6 +311,192 @@ class UcClient {
       'to_pdir_fid': toPdirFid,
     });
   }
+
+  // ---------------- 上传 ----------------
+
+  static const _ossUserAgent =
+      'aliyun-sdk-js/6.6.1 Chrome 98.0.4758.80 on Windows 10 64-bit';
+
+  /// 上传单个文件（UC 与夸克同一套 OSS 协议）。
+  Future<void> uploadFile({
+    required File file,
+    required String fileName,
+    required String pdirFid,
+    CancelToken? cancelToken,
+    void Function(int sent, int total)? onProgress,
+  }) async {
+    final size = await file.length();
+    onProgress?.call(0, size);
+    final md5Hex = (await md5.bind(file.openRead()).first).toString();
+    final sha1Hex = (await sha1.bind(file.openRead()).first).toString();
+    final stat = await file.stat();
+    final created = stat.modified.millisecondsSinceEpoch;
+    final resp = await _request('POST', '$api/file/upload/pre',
+        data: {
+          'ccp_hash_update': true,
+          'dir_name': '',
+          'file_name': fileName,
+          'format_type': 'application/octet-stream',
+          'l_created_at': created,
+          'l_updated_at': created,
+          'pdir_fid': pdirFid,
+          'size': size,
+        },
+        cancelToken: cancelToken);
+    final body = _parseBody(resp);
+    _check(body);
+    final session = QuarkUploadSession.fromJson(body);
+    if (session.finish) {
+      onProgress?.call(size, size);
+      return;
+    }
+    if (await uploadHash(
+        md5: md5Hex, sha1: sha1Hex, taskId: session.taskId)) {
+      onProgress?.call(size, size);
+      return;
+    }
+    final partSize =
+        session.partSize > 0 ? session.partSize : 10 * 1024 * 1024;
+    var offset = 0;
+    var partNumber = 1;
+    final etags = <String>[];
+    final raf = await file.open();
+    try {
+      while (offset < size) {
+        if (cancelToken?.isCancelled == true) return;
+        final len = partSize < size - offset ? partSize : size - offset;
+        final bytes = await raf.read(len);
+        final timeStr = _httpDate();
+        final authMeta = 'PUT\n\napplication/octet-stream\n$timeStr\n'
+            'x-oss-date:$timeStr\n'
+            'x-oss-user-agent:$_ossUserAgent\n'
+            '/${session.bucket}/${session.objKey}?partNumber=$partNumber&uploadId=${session.uploadId}';
+        final authKey = await _post('$api/file/upload/auth',
+            data: {
+              'auth_info': session.authInfo,
+              'auth_meta': authMeta,
+              'task_id': session.taskId,
+            },
+            cancelToken: cancelToken);
+        final key = authKey is Map ? (authKey['auth_key']?.toString() ?? '') : '';
+        if (key.isEmpty) throw UcException(-1, '获取上传授权失败');
+        final put = await _dio.put(
+          _ossBase(session),
+          queryParameters: {
+            'partNumber': partNumber,
+            'uploadId': session.uploadId
+          },
+          data: bytes,
+          options: Options(
+            headers: {
+              'Authorization': key,
+              'Content-Type': 'application/octet-stream',
+              'Referer': referer,
+              'x-oss-date': timeStr,
+              'x-oss-user-agent': _ossUserAgent,
+            },
+            validateStatus: (_) => true,
+            receiveTimeout: const Duration(seconds: 120),
+          ),
+          cancelToken: cancelToken,
+        );
+        if (put.statusCode != 200) {
+          throw UcException(put.statusCode ?? -1,
+              '上传分片 $partNumber 失败 (HTTP ${put.statusCode})');
+        }
+        final etag = (put.headers.value('etag') ?? '').replaceAll('"', '');
+        if (etag.isEmpty) throw UcException(-1, '上传分片 $partNumber 未返回 ETag');
+        etags.add(etag);
+        offset += len;
+        partNumber++;
+        onProgress?.call(offset, size);
+      }
+    } finally {
+      await raf.close();
+    }
+    final xml = StringBuffer()
+      ..writeln('<?xml version="1.0" encoding="UTF-8"?>')
+      ..writeln('<CompleteMultipartUpload>');
+    for (var i = 0; i < etags.length; i++) {
+      xml
+        ..writeln('<Part>')
+        ..writeln('<PartNumber>${i + 1}</PartNumber>')
+        ..writeln('<ETag>"${etags[i]}"</ETag>')
+        ..writeln('</Part>');
+    }
+    xml.writeln('</CompleteMultipartUpload>');
+    final xmlStr = xml.toString();
+    final contentMd5 = base64Encode(md5.convert(utf8.encode(xmlStr)).bytes);
+    final callback = jsonEncode({
+      if (session.callbackUrl.isNotEmpty) 'callbackUrl': session.callbackUrl,
+      if (session.callbackBody.isNotEmpty) 'callbackBody': session.callbackBody,
+    });
+    final callbackBase64 = base64Encode(utf8.encode(callback));
+    final timeStr = _httpDate();
+    final authMeta = 'POST\n$contentMd5\napplication/xml\n$timeStr\n'
+        'x-oss-callback:$callbackBase64\n'
+        'x-oss-date:$timeStr\n'
+        'x-oss-user-agent:$_ossUserAgent\n'
+        '/${session.bucket}/${session.objKey}?uploadId=${session.uploadId}';
+    final auth = await _post('$api/file/upload/auth',
+        data: {
+          'auth_info': session.authInfo,
+          'auth_meta': authMeta,
+          'task_id': session.taskId,
+        },
+        cancelToken: cancelToken);
+    final authKey = auth is Map ? (auth['auth_key']?.toString() ?? '') : '';
+    if (authKey.isEmpty) throw UcException(-1, '获取上传授权失败');
+    final complete = await _dio.post(
+      _ossBase(session),
+      queryParameters: {'uploadId': session.uploadId},
+      data: xmlStr,
+      options: Options(
+        headers: {
+          'Authorization': authKey,
+          'Content-MD5': contentMd5,
+          'Content-Type': 'application/xml',
+          'Referer': referer,
+          'x-oss-callback': callbackBase64,
+          'x-oss-date': timeStr,
+          'x-oss-user-agent': _ossUserAgent,
+        },
+        validateStatus: (_) => true,
+        receiveTimeout: const Duration(seconds: 120),
+      ),
+      cancelToken: cancelToken,
+    );
+    if (complete.statusCode != 200 && complete.statusCode != 203) {
+      throw UcException(complete.statusCode ?? -1,
+          '合并分片失败 (HTTP ${complete.statusCode})');
+    }
+    await _post('$api/file/upload/finish',
+        data: {'obj_key': session.objKey, 'task_id': session.taskId},
+        cancelToken: cancelToken);
+    onProgress?.call(size, size);
+  }
+
+  Future<bool> uploadHash({
+    required String md5,
+    required String sha1,
+    required String taskId,
+  }) async {
+    final data = await _post('$api/file/update/hash',
+        data: {'md5': md5, 'sha1': sha1, 'task_id': taskId});
+    return data is Map && data['finish'] == true;
+  }
+
+  String _ossBase(QuarkUploadSession s) {
+    var host = s.uploadUrl;
+    if (host.startsWith('https://')) {
+      host = host.substring(8);
+    } else if (host.startsWith('http://')) {
+      host = host.substring(7);
+    }
+    return 'https://${s.bucket}.$host/${s.objKey}';
+  }
+
+  static String _httpDate() => HttpDate.format(DateTime.now().toUtc());
 
   // ---------------- 分享 ----------------
 

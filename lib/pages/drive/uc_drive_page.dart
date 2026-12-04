@@ -7,19 +7,26 @@ import '../../state/app_state.dart';
 import '../../state/download_manager.dart';
 import '../../state/download_service.dart';
 import '../../state/uc_state.dart';
+import '../../state/upload_manager.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/app_logger.dart';
 import '../../utils/format.dart';
+import '../../utils/upload_picker.dart';
 import '../../widgets/empty_view.dart';
 import '../../widgets/file_icon.dart';
 import '../../widgets/file_list_anim.dart';
 import '../../widgets/miuix_common.dart';
+import '../../widgets/netdisk_logo.dart';
 import '../login/uc_login_page.dart';
 import 'move_target_page.dart';
+import 'other_search_page.dart';
 
 /// UC 网盘文件浏览页（面包屑导航 + 多选批量下载）。
 class UcDrivePage extends StatefulWidget {
-  const UcDrivePage({super.key});
+  final String? initialDirFid;
+  final String? initialName;
+
+  const UcDrivePage({super.key, this.initialDirFid, this.initialName});
 
   @override
   State<UcDrivePage> createState() => _UcDrivePageState();
@@ -27,9 +34,9 @@ class UcDrivePage extends StatefulWidget {
 
 class _UcDrivePageState extends State<UcDrivePage> {
   List<UcFile> _files = [];
-  String _parentFid = UcClient.rootFid;
-  String _currentName = '全部文件';
-  final List<(String, String)> _crumbs = [(UcClient.rootFid, '全部文件')];
+  late String _parentFid;
+  late String _currentName;
+  final List<(String, String)> _crumbs = [];
   bool _loading = false;
   String? _error;
   bool _authExpired = false;
@@ -45,7 +52,34 @@ class _UcDrivePageState extends State<UcDrivePage> {
   @override
   void initState() {
     super.initState();
+    _parentFid = widget.initialDirFid ?? UcClient.rootFid;
+    _currentName = widget.initialName ?? '全部文件';
+    _crumbs.add((UcClient.rootFid, '全部文件'));
+    if (_parentFid != UcClient.rootFid) {
+      _crumbs.add((_parentFid, _currentName));
+    }
     _load();
+  }
+
+  void _openSearch() {
+    Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => const OtherSearchPage(provider: NetdiskProvider.uc),
+    ));
+  }
+
+  Future<void> _showUploadMenu() async {
+    final action = await MiuixActionSheet.show<String>(
+      context,
+      title: '上传到「$_currentName」',
+      actions: [
+        (icon: Icons.upload_file_rounded, text: '上传文件', value: 'file', color: null),
+      ],
+    );
+    if (action != 'file') return;
+    final sources = await UploadPicker.pickFiles();
+    if (sources.isEmpty) return;
+    UploadManager.I.addFiles(sources, _parentFid, provider: UploadProvider.uc);
+    _toast('已加入 ${sources.length} 个上传任务，可在「上传」页查看');
   }
 
   Future<void> _load() async {
@@ -364,6 +398,16 @@ class _UcDrivePageState extends State<UcDrivePage> {
                 appCompactTextButton('取消', onPressed: _exitSelectMode),
               ]
             : [
+                MiuixIconButton(
+                  onPressed: _openSearch,
+                  child: MiuixIcon(
+                      icon: Icons.search_rounded, tint: colors.primary),
+                ),
+                MiuixIconButton(
+                  onPressed: _showUploadMenu,
+                  child: MiuixIcon(
+                      icon: Icons.upload_rounded, tint: colors.primary),
+                ),
                 MiuixIconButton(
                   onPressed: _load,
                   child: MiuixIcon(
