@@ -53,6 +53,7 @@ class _DrivePageState extends State<DrivePage>
   final Set<String> _selected = {};
   bool _downloading = false;
   bool _busy = false;
+  bool _deleteConfirming = false;
 
   /// Windows 窗口级拖放通道：把 explorer 拖入的文件/文件夹路径交给上传
   static const _dropChannel = MethodChannel('quarklite.com/drop');
@@ -396,25 +397,30 @@ class _DrivePageState extends State<DrivePage>
   }
 
   Future<void> _deleteFiles(Set<String> fids) async {
-    if (fids.isEmpty || _busy) return;
-    final ok = await confirmMiuix(
-      context,
-      title: '删除确认',
-      content: '确定删除选中的 ${fids.length} 项吗？删除后将移入回收站。',
-      confirmText: '删除',
-      danger: true,
-    );
-    if (ok != true) return;
-    setState(() => _busy = true);
+    if (fids.isEmpty || _busy || _deleteConfirming) return;
+    _deleteConfirming = true;
     try {
-      await AppState.I.quark.deleteFiles(fids.toList());
-      _toast('已删除 ${fids.length} 项');
-      _exitSelectMode();
-      _load();
-    } catch (e) {
-      _toast('删除失败: $e');
+      final ok = await confirmMiuix(
+        context,
+        title: '删除确认',
+        content: '确定删除选中的 ${fids.length} 项吗？删除后将移入回收站。',
+        confirmText: '删除',
+        danger: true,
+      );
+      if (ok != true || !mounted) return;
+      setState(() => _busy = true);
+      try {
+        await AppState.I.quark.deleteFiles(fids.toList());
+        _toast('已删除 ${fids.length} 项');
+        _exitSelectMode();
+        _load();
+      } catch (e) {
+        _toast('删除失败: $e');
+      } finally {
+        if (mounted) setState(() => _busy = false);
+      }
     } finally {
-      if (mounted) setState(() => _busy = false);
+      _deleteConfirming = false;
     }
   }
 

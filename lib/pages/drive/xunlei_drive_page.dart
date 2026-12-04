@@ -52,6 +52,7 @@ class _XunleiDrivePageState extends State<XunleiDrivePage>
   final Set<String> _selected = {};
   bool _downloading = false;
   bool _deleting = false;
+  bool _deleteConfirming = false;
   bool _managing = false;
 
   XunleiClient get _client => XunleiState.I.client;
@@ -299,28 +300,33 @@ class _XunleiDrivePageState extends State<XunleiDrivePage>
 
   /// 把选中项移入回收站
   Future<void> _deleteFiles(Set<String> ids) async {
-    if (ids.isEmpty || _deleting) return;
-    final count = ids.length;
-    final ok = await confirmMiuix(
-      context,
-      title: '删除文件',
-      content: '将把选中的 $count 项移入回收站，确定？',
-      confirmText: '删除',
-      danger: true,
-    );
-    // 确认弹窗是异步的，回来后再用 context 需要 mounted 校验
-    if (ok != true || !mounted) return;
-    setState(() => _deleting = true);
+    if (ids.isEmpty || _deleting || _deleteConfirming) return;
+    _deleteConfirming = true;
     try {
-      await _client.deleteFiles(ids.toList(), space: _space);
-      _toast('已移入回收站 $count 项');
-      _exitSelectMode();
-      await _load();
-    } catch (e) {
-      AppLogger.I.e('xunlei', '删除失败: $e');
-      _toast('删除失败: $e');
+      final count = ids.length;
+      final ok = await confirmMiuix(
+        context,
+        title: '删除文件',
+        content: '将把选中的 $count 项移入回收站，确定？',
+        confirmText: '删除',
+        danger: true,
+      );
+      // 确认弹窗是异步的，回来后再用 context 需要 mounted 校验
+      if (ok != true || !mounted) return;
+      setState(() => _deleting = true);
+      try {
+        await _client.deleteFiles(ids.toList(), space: _space);
+        _toast('已移入回收站 $count 项');
+        _exitSelectMode();
+        await _load();
+      } catch (e) {
+        AppLogger.I.e('xunlei', '删除失败: $e');
+        _toast('删除失败: $e');
+      } finally {
+        if (mounted) setState(() => _deleting = false);
+      }
     } finally {
-      if (mounted) setState(() => _deleting = false);
+      _deleteConfirming = false;
     }
   }
 
