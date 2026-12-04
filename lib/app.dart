@@ -5,6 +5,7 @@ import 'package:flutter_miuix/miuix.dart';
 
 import 'core/auto_updater.dart';
 import 'core/gopeed/gopeed_boot.dart';
+import 'core/gopeed/gopeed_models.dart';
 import 'core/notify/download_notifier.dart';
 import 'core/update_checker.dart';
 import 'pages/downloads/downloads_page.dart';
@@ -21,6 +22,7 @@ import 'state/xunlei_state.dart';
 import 'theme/app_theme.dart';
 import 'theme/yunget_tokens.dart';
 import 'utils/app_logger.dart';
+import 'utils/format.dart';
 import 'widgets/miuix_common.dart';
 
 class QuarkLiteApp extends StatefulWidget {
@@ -328,32 +330,39 @@ class _RootPageState extends State<RootPage> {
         if (useRail) {
           return Material(
             type: MaterialType.transparency,
-            child: Row(
+            child: Stack(
+              fit: StackFit.expand,
               children: [
-                NavigationRail(
-                  selectedIndex: _index,
-                  onDestinationSelected: (i) {
-                    if (i != _index) MiuixToast.dismiss();
-                    setState(() => _index = i);
-                  },
-                  backgroundColor: surface,
-                  indicatorColor: primary.withValues(alpha: 0.12),
-                  selectedIconTheme: IconThemeData(color: primary),
-                  unselectedIconTheme: IconThemeData(color: onSurfaceVariant),
-                  selectedLabelTextStyle: TextStyle(color: primary, fontWeight: FontWeight.w600),
-                  unselectedLabelTextStyle: TextStyle(color: onSurfaceVariant),
-                  labelType: NavigationRailLabelType.all,
-                  destinations: [
-                    for (var i = 0; i < navItems.length; i++)
-                      NavigationRailDestination(
-                        icon: _navIcon(i, navItems[i].$1, false),
-                        selectedIcon: _navIcon(i, navItems[i].$1, true),
-                        label: Text(navItems[i].$2),
-                      ),
+                Row(
+                  children: [
+                    NavigationRail(
+                      selectedIndex: _index,
+                      onDestinationSelected: (i) {
+                        if (i != _index) MiuixToast.dismiss();
+                        setState(() => _index = i);
+                      },
+                      backgroundColor: surface,
+                      indicatorColor: primary.withValues(alpha: 0.12),
+                      selectedIconTheme: IconThemeData(color: primary),
+                      unselectedIconTheme: IconThemeData(color: onSurfaceVariant),
+                      selectedLabelTextStyle: TextStyle(color: primary, fontWeight: FontWeight.w600),
+                      unselectedLabelTextStyle: TextStyle(color: onSurfaceVariant),
+                      labelType: NavigationRailLabelType.all,
+                      destinations: [
+                        for (var i = 0; i < navItems.length; i++)
+                          NavigationRailDestination(
+                            icon: _navIcon(i, navItems[i].$1, false),
+                            selectedIcon: _navIcon(i, navItems[i].$1, true),
+                            label: Text(navItems[i].$2),
+                          ),
+                      ],
+                    ),
+                    VerticalDivider(width: 1, color: outlineVariant),
+                    Expanded(child: content),
                   ],
                 ),
-                VerticalDivider(width: 1, color: outlineVariant),
-                Expanded(child: content),
+                if (defaultTargetPlatform == TargetPlatform.windows)
+                  const _WindowsStatusCorner(bottom: 12),
               ],
             ),
           );
@@ -363,7 +372,14 @@ class _RootPageState extends State<RootPage> {
           type: MaterialType.transparency,
           child: Scaffold(
             backgroundColor: Colors.transparent,
-            body: content,
+            body: Stack(
+              fit: StackFit.expand,
+              children: [
+                content,
+                if (defaultTargetPlatform == TargetPlatform.windows)
+                  const _WindowsStatusCorner(bottom: 12),
+              ],
+            ),
             bottomNavigationBar: NavigationBar(
               selectedIndex: _index,
               onDestinationSelected: (i) {
@@ -411,6 +427,53 @@ class _RootPageState extends State<RootPage> {
               ),
             ),
         ],
+      ),
+    );
+  }
+}
+
+/// Windows 左下角状态：下载速度 + 版本号。
+/// 版本号固定在底部；有下载速度时，速度显示在版本号上方 5 行处。
+class _WindowsStatusCorner extends StatelessWidget {
+  final double bottom;
+
+  const _WindowsStatusCorner({required this.bottom});
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = MiuixTheme.of(context).colors;
+    return Positioned(
+      left: 14,
+      bottom: bottom,
+      child: IgnorePointer(
+        child: ListenableBuilder(
+          listenable: DownloadManager.I,
+          builder: (context, _) {
+            final speed = DownloadManager.I.tasks
+                .where((task) => task.status == GopeedStatus.running)
+                .fold<int>(0, (sum, task) => sum + task.speed);
+            return Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (speed > 0) ...[
+                  MiuixText(
+                    formatSpeed(speed),
+                    fontSize: 11,
+                    color: colors.primary,
+                  ),
+                  // 与版本号之间留 5 行间距。
+                  const SizedBox(height: 70),
+                ],
+                MiuixText(
+                  'v${UpdateChecker.currentVersion}',
+                  fontSize: 11,
+                  color: colors.onSurfaceSecondary,
+                ),
+              ],
+            );
+          },
+        ),
       ),
     );
   }
