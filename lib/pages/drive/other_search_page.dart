@@ -3,11 +3,13 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_miuix/miuix.dart';
 
+import '../../api/aliyun_client.dart';
 import '../../api/c139_client.dart';
 import '../../api/netdisk123_client.dart';
 import '../../api/uc_client.dart';
 import '../../api/uc_models.dart';
 import '../../api/xunlei_client.dart';
+import '../../state/aliyun_state.dart';
 import '../../state/app_state.dart';
 import '../../state/c139_state.dart';
 import '../../state/download_manager.dart';
@@ -23,6 +25,7 @@ import '../../widgets/file_icon.dart';
 import '../../widgets/file_list_anim.dart';
 import '../../widgets/miuix_common.dart';
 import '../../widgets/netdisk_logo.dart';
+import 'aliyun_drive_page.dart';
 import 'c139_drive_page.dart';
 import 'netdisk123_drive_page.dart';
 import 'uc_drive_page.dart';
@@ -138,6 +141,17 @@ class _OtherSearchPageState extends State<OtherSearchPage> {
                   ))
               .toList();
           break;
+        case NetdiskProvider.aliyun:
+          final aliyunFiles = await AliyunState.I.client.searchFiles(keyword);
+          results = aliyunFiles
+              .map((f) => _SearchEntry(
+                    id: f.id,
+                    name: f.name,
+                    isDir: f.isDir,
+                    size: f.size,
+                  ))
+              .toList();
+          break;
         case NetdiskProvider.quark:
           results = [];
           break;
@@ -161,6 +175,7 @@ class _OtherSearchPageState extends State<OtherSearchPage> {
         NetdiskProvider.xunlei => '迅雷云盘',
         NetdiskProvider.netdisk123 => '123 网盘',
         NetdiskProvider.c139 => '移动云盘',
+        NetdiskProvider.aliyun => '阿里云盘',
         NetdiskProvider.quark => '夸克网盘',
       };
 
@@ -324,6 +339,10 @@ class _OtherSearchPageState extends State<OtherSearchPage> {
           initialId: item.id,
           initialName: item.name,
         ),
+      NetdiskProvider.aliyun => AliyunDrivePage(
+          initialId: item.id,
+          initialName: item.name,
+        ),
       NetdiskProvider.quark => null,
     };
     if (page == null) return;
@@ -421,6 +440,26 @@ class _OtherSearchPageState extends State<OtherSearchPage> {
             maxConnections: 32,
             referer: C139Client.downloadReferer,
             userAgent: C139Client.pcUa,
+          );
+          break;
+        case NetdiskProvider.aliyun:
+          final aliyunFile = AliyunFile(
+            id: item.id,
+            name: item.name,
+            size: item.size,
+            isDir: false,
+          );
+          final aliyunUrl =
+              await AliyunState.I.client.getDownloadUrl(aliyunFile);
+          if (aliyunUrl.isEmpty) throw Exception('未获取到下载地址');
+          err = await DownloadService.addDirectUrl(
+            url: aliyunUrl,
+            fileName: item.name,
+            cookie: '',
+            path: base,
+            maxConnections: 8,
+            referer: AliyunClient.driveReferer,
+            userAgent: AliyunClient.pcUa,
           );
           break;
         case NetdiskProvider.quark:

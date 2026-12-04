@@ -13,6 +13,7 @@ import 'pages/downloads/downloads_page.dart';
 import 'pages/drive/drive_hub_page.dart';
 import 'pages/me/me_page.dart';
 import 'pages/parse/parse_page.dart';
+import 'state/aliyun_state.dart';
 import 'state/app_state.dart';
 import 'state/c139_state.dart';
 import 'state/download_manager.dart';
@@ -83,6 +84,7 @@ class _QuarkLiteAppState extends State<QuarkLiteApp>
     unawaited(UcState.I.init());
     unawaited(Netdisk123State.I.init());
     unawaited(C139State.I.init());
+    unawaited(AliyunState.I.init());
     unawaited(AutoUpdater.init(currentVersion: UpdateChecker.currentVersion));
     unawaited(_bootEngine());
     DownloadManager.I.startPolling();
