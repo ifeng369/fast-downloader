@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_miuix/miuix.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -345,6 +346,23 @@ class _ParsePageState extends State<ParsePage> {
     MiuixToast.show(msg);
   }
 
+  Future<void> _pasteFromClipboard() async {
+    try {
+      final data = await Clipboard.getData(Clipboard.kTextPlain);
+      final text = data?.text?.trim() ?? '';
+      if (text.isEmpty) {
+        _toast('剪贴板没有文本');
+        return;
+      }
+      _urlController.text = text;
+      _urlController.selection =
+          TextSelection.collapsed(offset: text.length);
+      _toast('已粘贴到输入框');
+    } catch (_) {
+      _toast('读取剪贴板失败');
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = MiuixTheme.of(context).colors;
@@ -428,21 +446,33 @@ class _ParsePageState extends State<ParsePage> {
         children: [
           Row(
             children: [
-              Container(
-                width: 34,
-                height: 34,
-                decoration: BoxDecoration(
-                  color: AppColors.accentDeep,
-                  borderRadius: BorderRadius.circular(10),
+              MouseRegion(
+                cursor: SystemMouseCursors.click,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: _pasteFromClipboard,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        width: 34,
+                        height: 34,
+                        decoration: BoxDecoration(
+                          color: AppColors.accentDeep,
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: MiuixIcon(icon: Icons.paste_rounded,
+                            tint: colors.primary, size: 19),
+                      ),
+                      const SizedBox(width: 10),
+                      MiuixText('粘贴内容',
+                          color: colors.onSurfaceContainer,
+                          fontSize: 15,
+                          fontWeight: FontWeight.w600),
+                    ],
+                  ),
                 ),
-                child: MiuixIcon(icon: Icons.paste_rounded,
-                    tint: colors.primary, size: 19),
               ),
-              const SizedBox(width: 10),
-              MiuixText('粘贴内容',
-                  color: colors.onSurfaceContainer,
-                  fontSize: 15,
-                  fontWeight: FontWeight.w600),
               const Spacer(),
               MiuixText('等待粘贴链接',
                   color: colors.onSurfaceSecondary, fontSize: 12),
