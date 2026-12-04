@@ -155,9 +155,10 @@ class _AppHoverState extends State<AppHover> {
   Widget build(BuildContext context) {
     final theme = MiuixTheme.of(context);
     final active = widget.enabled && widget.onTap != null;
+    // 退出时渐隐到同色透明，避免 Color.lerp 经过透明黑产生灰色残影。
     final background = _hovered && active
         ? theme.colors.primaryContainer
-        : Colors.transparent;
+        : theme.colors.primaryContainer.withValues(alpha: 0);
 
     final body = AnimatedContainer(
       duration: const Duration(milliseconds: 120),
