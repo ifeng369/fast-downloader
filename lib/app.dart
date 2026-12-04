@@ -136,7 +136,7 @@ class _QuarkLiteAppState extends State<QuarkLiteApp>
         title: 'fast-downloader',
         debugShowCheckedModeBanner: false,
         navigatorKey: widget.navigatorKey,
-        navigatorObservers: const [_ToastRouteObserver()],
+        navigatorObservers: [_ToastRouteObserver()],
         // Material 主题提供文字/转场基座 + 暗色模式；Miuix 配色由外层跟随系统
         theme: AppTheme.light(),
         darkTheme: AppTheme.dark(),
@@ -189,7 +189,7 @@ class SnackbarRegistry {
 
 /// 路由切换时关掉顶部提示，保证提示只停留在触发操作的那个页面。
 class _ToastRouteObserver extends NavigatorObserver {
-  const _ToastRouteObserver();
+  _ToastRouteObserver();
 
   @override
   void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
