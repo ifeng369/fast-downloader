@@ -182,8 +182,8 @@ class MePage extends StatelessWidget {
                 onClick: () => _editTianyiConnections(context, app)),
             const MiuixHorizontalDivider(),
             arrowPref(
-                title: 'UC 网盘线程',下载线程',
-                summary: '单任务最大 ${app.ucConnections} 线程',
+                title: 'UC 网盘线程',
+                summary: '默认每文件 ${app.ucConnections} 线程',
                 icon: Icons.cloud_done_rounded,
                 onClick: () => _editUcConnections(context, app)),
           ],

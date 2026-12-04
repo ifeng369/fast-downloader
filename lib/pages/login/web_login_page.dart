@@ -105,17 +105,39 @@ class _WebLoginPageState extends State<WebLoginPage> {
       'https://123pan.cn',
       'https://api.123278.com',
     ],
+    WebLoginProvider.c139 => [
+      'https://yun.139.com',
+      'https://caiyun.feixin.10086.cn',
+      'https://e.189.cn',
+    ],
+    WebLoginProvider.aliyun => [
+      'https://www.alipan.com',
+      'https://www.aliyundrive.com',
+      'https://api.alipan.com',
+    ],
+    WebLoginProvider.tianyi => [
+      'https://cloud.189.cn',
+      'https://e.189.cn',
+      'https://api.cloud.189.cn',
+    ],
   };
 
   List<String> get _domainSuffixes => switch (widget.provider) {
     WebLoginProvider.uc => ['uc.cn'],
     WebLoginProvider.quark => ['quark.cn'],
     WebLoginProvider.netdisk123 => ['123pan.cn', '123pan.com', '123278.com'],
+    WebLoginProvider.c139 => ['10086.cn', '139.com', 'feixin.10086.cn'],
+    WebLoginProvider.aliyun => ['alipan.com', 'aliyundrive.com'],
+    WebLoginProvider.tianyi => ['189.cn', 'cloud.189.cn'],
   };
 
   /// 在页面里读 token：123 网盘读 `localStorage['authorToken']`
-  String get _storageScript =>
-      "(function(){try{var t='';"
+  String get _storageScript {
+    if (_isAliyun) {
+      return "(function(){try{var t=localStorage.getItem('token')||localStorage.getItem('refresh_token')||'';return JSON.stringify({token:t});}catch(e){return '{}'}})()";
+    }
+    return "(function(){try{var t='';for(var i=0;i<localStorage.length;i++){var k=localStorage.key(i);if(k&&k.toLowerCase()==='authortoken')t=String(localStorage.getItem(k)||'')}return JSON.stringify({token:t});}catch(e){return '{}'}})()";
+  }"
       "for(var i=0;i<localStorage.length;i++){var k=localStorage.key(i);"
       "if(k&&k.toLowerCase()==='authortoken')t=String(localStorage.getItem(k)||'')}"
       "return JSON.stringify({token:t})}catch(e){return '{}'}})()";
@@ -368,39 +390,60 @@ class _WebLoginPageState extends State<WebLoginPage> {
     try {
       String? err;
       if (_useCookie) {
-        final header = credential ?? await _readCookieHeader();
-        final parsed = _parseCookie(header);
-        final text = parsed == null ? header : _cookieToString(parsed);
-        if (text.trim().isEmpty) throw Exception('未找到有效登录 Cookie，请确认已完成登录');
+        final cookie = credential ?? await _readCookieHeader();
+        if (cookie.isEmpty) {
+          _setStatus('未读取到 Cookie，请在网页中完成登录');
+          return;
+        }
         if (_isUc) {
-          err = await UcState.I.login(text);
+          err = await UcState.I.login(cookie);
         } else if (_isC139) {
-          err = await C139State.I.login(text);
+          err = await C139State.I.login(cookie);
         } else if (_isTianyi) {
-          await TianyiState.I.login(text);
-          err = null;
+          err = await TianyiState.I.login(cookie);
         } else {
-          err = await QuarkState.I.login(text);
+          err = await AppState.I.login(cookie);
         }
       } else {
         final raw = credential ?? await _readCredential();
-        if (raw.trim().isEmpty) throw Exception('未找到有效登录凭据，请确认已完成登录');
+        if (raw.isEmpty) {
+          _setStatus('未读取到登录凭据，请在网页中完成登录');
+          return;
+        }
         if (_isAliyun) {
           err = await AliyunState.I.login(raw);
         } else {
-          err = await Netdisk123State.I.login(raw);
+          final token = (_decode(raw)['token'] ?? '').toString();
+          if (token.isEmpty) {
+            _setStatus('未读取到 123 网盘登录凭据，请在网页中完成登录');
+            return;
+          }
+          err = await Netdisk123State.I.loginByWebToken(token);
         }
       }
-      if (err != null && err.isNotEmpty) throw Exception(err);
-      if (!mounted) return;
-      _done = true;
-      MiuixToast.show('登录成功');
-      Navigator.of(context).pop(true);
+      if (err == null) {
+        _done = true;
+        _poll?.cancel();
+        if (mounted) Navigator.of(context).maybePop(true);
+        return;
+      }
+      _setStatus('已读取登录凭据，但校验失败：$err');
     } catch (e) {
-      if (!mounted) return;
-      setState(() => _submitting = false);
-      MiuixToast.show('登录失败: $e');
+      _setStatus('读取登录凭据失败：$e');
+    } finally {
+      if (mounted) setState(() => _submitting = false);
     }
+  }
+
+  static String _cookieValue(String header, String name) {
+    for (final part in header.split(';')) {
+      final idx = part.indexOf('=');
+      if (idx <= 0) continue;
+      if (part.substring(0, idx).trim() == name) {
+        return part.substring(idx + 1).trim();
+      }
+    }
+    return '';
   }
 
   @override
