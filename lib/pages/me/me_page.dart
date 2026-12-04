@@ -8,16 +8,10 @@ import 'package:flutter_miuix/miuix.dart';
 import '../../core/notify/download_notifier.dart';
 import '../../core/update_checker.dart';
 import '../../state/app_state.dart';
-import '../../state/netdisk123_state.dart';
-import '../../state/uc_state.dart';
 import '../../state/upload_manager.dart';
-import '../../state/xunlei_state.dart';
-import '../../theme/app_theme.dart';
 import '../../utils/app_logger.dart';
 import '../../widgets/miuix_common.dart';
-import '../../widgets/netdisk_logo.dart';
 import '../../widgets/page_title_sliver.dart';
-import '../../widgets/storage_capacity.dart';
 import '../uploads/uploads_page.dart';
 
 class MePage extends StatelessWidget {
@@ -26,8 +20,7 @@ class MePage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: Listenable.merge(
-          [AppState.I, UcState.I, XunleiState.I, Netdisk123State.I]),
+      listenable: AppState.I,
       builder: (context, _) {
         final app = AppState.I;
         final colors = MiuixTheme.of(context).colors;
@@ -45,8 +38,6 @@ class MePage extends StatelessWidget {
                 padding: const EdgeInsets.fromLTRB(16, 0, 16, 48),
                 sliver: SliverList(
                   delegate: SliverChildListDelegate(<Widget>[
-                    _buildAccountCard(context, app),
-                    const SizedBox(height: 16),
                     _buildSettingsCard(context, app),
                     const SizedBox(height: 16),
                     _buildAboutCard(context),
@@ -58,153 +49,6 @@ class MePage extends StatelessWidget {
         );
       },
     );
-  }
-
-  Widget _buildAccountCard(BuildContext context, AppState app) {
-    return MiuixCard(
-      colors: appListCardColors(context),
-      child: Column(
-        children: [
-          _buildAccountRow(
-            context: context,
-            icon: const NetdiskLogo(provider: NetdiskProvider.quark),
-            title: '夸克网盘',
-            subtitle: app.isLoggedIn
-                ? (app.user?.nickname.isNotEmpty == true
-                    ? app.user!.nickname
-                    : '已登录')
-                : '未登录，请到「网盘」页登录',
-            capability: app.isLoggedIn &&
-                    app.user != null &&
-                    app.user!.totalSize > 0
-                ? StorageCapacityRow(
-                    totalSize: app.user!.totalSize,
-                    usedSize: app.user!.usedSize,
-                  )
-                : null,
-            trailing: app.isLoggedIn
-                ? _LogoutButton(
-                    onPressed: () => _confirmLogout(context, '夸克网盘',
-                        () => app.logout()),
-                  )
-                : null,
-          ),
-          const MiuixHorizontalDivider(),
-          _buildAccountRow(
-            context: context,
-            icon: const NetdiskLogo(provider: NetdiskProvider.uc),
-            title: 'UC 网盘',
-            subtitle: UcState.I.isLoggedIn
-                ? ((UcState.I.user?.label.isNotEmpty ?? false)
-                    ? UcState.I.user!.label
-                    : '已登录')
-                : '未登录，请到「网盘」页登录',
-            trailing: UcState.I.isLoggedIn
-                ? _LogoutButton(
-                    onPressed: () => _confirmLogout(
-                        context, 'UC 网盘', () => UcState.I.logout()),
-                  )
-                : null,
-          ),
-          const MiuixHorizontalDivider(),
-          _buildAccountRow(
-            context: context,
-            icon: const NetdiskLogo(provider: NetdiskProvider.xunlei),
-            title: '迅雷云盘',
-            subtitle: XunleiState.I.isLoggedIn
-                ? (XunleiState.I.username?.isNotEmpty == true
-                    ? XunleiState.I.username!
-                    : '已登录')
-                : '未登录，请到「网盘」页登录',
-            capability: XunleiState.I.isLoggedIn && XunleiState.I.hasQuota
-                ? StorageCapacityRow(
-                    totalSize: XunleiState.I.totalSize,
-                    usedSize: XunleiState.I.usedSize,
-                  )
-                : null,
-            trailing: XunleiState.I.isLoggedIn
-                ? _LogoutButton(
-                    onPressed: () => _confirmLogout(context, '迅雷云盘',
-                        () => XunleiState.I.logout()),
-                  )
-                : null,
-          ),
-          const MiuixHorizontalDivider(),
-          _buildAccountRow(
-            context: context,
-            icon: const NetdiskLogo(provider: NetdiskProvider.netdisk123),
-            title: '123 网盘',
-            subtitle: Netdisk123State.I.isLoggedIn
-                ? (Netdisk123State.I.username?.isNotEmpty == true
-                    ? Netdisk123State.I.username!
-                    : '已登录')
-                : '未登录，请到「网盘」页登录',
-            capability: Netdisk123State.I.isLoggedIn && Netdisk123State.I.hasQuota
-                ? StorageCapacityRow(
-                    totalSize: Netdisk123State.I.totalSize,
-                    usedSize: Netdisk123State.I.usedSize,
-                  )
-                : null,
-            trailing: Netdisk123State.I.isLoggedIn
-                ? _LogoutButton(
-                    onPressed: () => _confirmLogout(context, '123 网盘',
-                        () => Netdisk123State.I.logout()),
-                  )
-                : null,
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildAccountRow({
-    required BuildContext context,
-    required Widget icon,
-    required String title,
-    required String subtitle,
-    Widget? capability,
-    Widget? trailing,
-  }) {
-    final colors = MiuixTheme.of(context).colors;
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-      child: Row(
-        children: [
-          icon,
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                MiuixText(title,
-                    color: colors.onSurfaceContainer,
-                    fontSize: 14,
-                    fontWeight: FontWeight.w400),
-                const SizedBox(height: 2),
-                MiuixText(subtitle,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    color: colors.onSurfaceSecondary,
-                    fontSize: 12),
-                if (capability != null) ...[
-                  const SizedBox(height: 10),
-                  capability,
-                ],
-              ],
-            ),
-          ),
-          if (trailing != null) trailing,
-        ],
-      ),
-    );
-  }
-
-  Future<void> _confirmLogout(
-      BuildContext context, String name, Future<void> Function() action) async {
-    final ok = await confirmMiuix(context, title: '退出$name', content: '确定退出登录吗？', confirmText: '退出', danger: true);
-    if (ok == true) {
-      await action();
-    }
   }
 
   Widget _buildSettingsRow(
@@ -677,37 +521,6 @@ class _UploadsRoutePage extends StatelessWidget {
       content: (padding) => Padding(
         padding: padding,
         child: const UploadsPage(asRoute: true),
-      ),
-    );
-  }
-}
-
-/// 账号行右侧的「退出」小按钮
-class _LogoutButton extends StatelessWidget {
-  final VoidCallback onPressed;
-
-  const _LogoutButton({required this.onPressed});
-
-  @override
-  Widget build(BuildContext context) {
-    return MiuixPressable(
-      onPressed: onPressed,
-      borderRadius: BorderRadius.circular(8),
-      feedbackType: MiuixPressFeedbackType.sink,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-        decoration: BoxDecoration(
-          color: AppColors.red.withValues(alpha: 0.12),
-          borderRadius: BorderRadius.circular(8),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const MiuixIcon(icon: Icons.logout_rounded, tint: AppColors.red, size: 14),
-            const SizedBox(width: 4),
-            MiuixText('退出', color: AppColors.red, fontSize: 12),
-          ],
-        ),
       ),
     );
   }
