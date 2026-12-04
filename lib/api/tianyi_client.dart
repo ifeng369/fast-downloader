@@ -322,33 +322,37 @@ class TianyiClient {
     }
   }
 
-  Future<void> deleteFiles(List<TianyiFile> files) async {
-    if (files.isEmpty) return;
-    final taskInfos = files.map((f) => jsonEncode({
-      'fileId': f.id,
-      'fileName': f.name,
-      'isFolder': f.isDir ? 1 : 0,
-    })).join(',');
-    // createBatchTask.action expects taskInfos as JSON array string in some variants;
-    // use the safer form.
+  Future<void> deleteFiles(List<String> ids, Map<String, bool> isDirsById) async {
+    if (ids.isEmpty) return;
+    final taskInfos = ids.map((id) => ({
+      'fileId': id,
+      'fileName': '',
+      'isFolder': (isDirsById[id] ?? false) ? 1 : 0,
+    })).toList();
     await _postForm('https://cloud.189.cn/api/open/batch/createBatchTask.action', {
       'type': 'DELETE',
-      'taskInfos': '[' + taskInfos + ']',
+      'taskInfos': jsonEncode(taskInfos),
       'targetFolderId': '',
     });
   }
 
-  Future<void> moveFiles(List<TianyiFile> files, String targetFolderId) async {
-    if (files.isEmpty) return;
-    final taskInfos = files.map((f) => jsonEncode({
-      'fileId': f.id,
-      'fileName': f.name,
-      'isFolder': f.isDir ? 1 : 0,
-    })).join(',');
+  Future<void> moveFiles(
+    List<String> ids, {
+    required String fromParentId,
+    required String toParentId,
+    required Map<String, bool> isDirsById,
+  }) async {
+    if (ids.isEmpty) return;
+    final taskInfos = ids.map((id) => ({
+      'fileId': id,
+      'srcParentId': fromParentId,
+      'fileName': '',
+      'isFolder': (isDirsById[id] ?? false) ? 1 : 0,
+    })).toList();
     await _postForm('https://cloud.189.cn/api/open/batch/createBatchTask.action', {
       'type': 'MOVE',
-      'taskInfos': '[' + taskInfos + ']',
-      'targetFolderId': targetFolderId.isEmpty ? rootId : targetFolderId,
+      'taskInfos': jsonEncode(taskInfos),
+      'targetFolderId': toParentId.isEmpty ? rootId : toParentId,
     });
   }
 

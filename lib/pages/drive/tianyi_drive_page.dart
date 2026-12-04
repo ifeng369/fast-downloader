@@ -1,30 +1,28 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
-import 'package:flutter_miuix/flutter_miuix.dart';
+import 'package:flutter_miuix/miuix.dart';
 
 import '../../api/tianyi_client.dart';
-import '../../app.dart' show appNavigatorKey;
+import '../../state/app_state.dart';
+import '../../state/tianyi_state.dart';
 import '../../state/download_manager.dart';
 import '../../state/download_service.dart';
-import '../../state/tianyi_state.dart';
 import '../../state/upload_manager.dart';
-import '../../utils/download_path.dart';
+import '../../theme/app_theme.dart';
+import '../../utils/app_logger.dart';
 import '../../utils/format.dart';
 import '../../utils/permission.dart';
 import '../../utils/upload_picker.dart';
 import '../../utils/upload_refresh_mixin.dart';
-import '../../widgets/body_switcher.dart';
-import '../../widgets/drive_error.dart';
+import '../../widgets/empty_view.dart';
 import '../../widgets/file_icon.dart';
-import '../../widgets/large_top_app_bar_scaffold.dart';
+import '../../widgets/file_list_anim.dart';
 import '../../widgets/miuix_common.dart';
 import '../../widgets/netdisk_logo.dart';
-import '../../widgets/staggered_file_item.dart';
 import '../login/tianyi_login_page.dart';
 import 'move_target_page.dart';
 import 'other_search_page.dart';
 
+/// 阿里云盘（139）文件浏览页。
 class TianyiDrivePage extends StatefulWidget {
   final String? initialId;
   final String? initialName;
@@ -36,315 +34,209 @@ class TianyiDrivePage extends StatefulWidget {
 }
 
 class _TianyiDrivePageState extends State<TianyiDrivePage>
-    with AutomaticKeepAliveClientMixin, UploadRefreshMixin<TianyiDrivePage> {
+    with UploadRefreshMixin<TianyiDrivePage> {
+  List<TianyiFile> _files = [];
   late String _parentId;
   late String _currentName;
-  List<TianyiFile> _files = [];
-  List<_TianyiCrumb> _crumbs = [];
-
-  bool _loading = true;
+  final List<(String, String)> _crumbs = [];
+  bool _loading = false;
   String? _error;
 
+  bool _selectMode = false;
   final Set<String> _selected = {};
   bool _downloading = false;
   bool _deleting = false;
   bool _deleteConfirming = false;
   bool _managing = false;
 
-  @override
-  bool get wantKeepAlive => true;
-
-  bool get _selectMode => _selected.isNotEmpty;
+  TianyiClient get _client => TianyiState.I.client;
 
   @override
   void initState() {
     super.initState();
     _parentId = widget.initialId ?? TianyiClient.rootId;
-    _currentName = widget.initialName ?? '天翼云盘';
-    _crumbs = [
-      const _TianyiCrumb(TianyiClient.rootId, '天翼云盘'),
-      if (widget.initialId != null && widget.initialId != TianyiClient.rootId)
-        _TianyiCrumb(widget.initialId!, widget.initialName ?? '文件夹'),
-    ];
+    _currentName = widget.initialName ?? '全部文件';
+    _crumbs.add((TianyiClient.rootId, '全部文件'));
+    if (_parentId != TianyiClient.rootId) {
+      _crumbs.add((_parentId, _currentName));
+    }
     attachUploadRefresh();
     _load();
   }
 
   @override
-  bool shouldRefreshForUpload(UploadTask task) {
-    return task.provider == UploadProvider.tianyi && task.targetId == _parentId;
-  }
+  bool shouldRefreshForUpload(UploadTask task) =>
+      task.provider == UploadProvider.tianyi && task.targetId == _parentId;
 
   @override
   Future<void> refreshAfterUpload() => _load();
 
-  TianyiClient get _client => TianyiState.I.client;
+  void _openSearch() {
+    Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => const OtherSearchPage(provider: NetdiskProvider.tianyi),
+    ));
+  }
 
   Future<void> _load() async {
+    if (!TianyiState.I.isLoggedIn) {
+      setState(() {
+        _files = [];
+        _error = '未登录';
+      });
+      return;
+    }
     setState(() {
       _loading = true;
       _error = null;
     });
     try {
       final files = await _client.listFiles(_parentId);
-      if (!mounted) return;
-      setState(() {
-        _files = files;
-        _loading = false;
-      });
+      if (mounted) {
+        setState(() {
+          _files = files;
+          _loading = false;
+        });
+      }
     } catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _error = e.toString();
-        _loading = false;
-      });
+      AppLogger.I.e('tianyi', '文件列表失败: $e');
+      if (mounted) {
+        setState(() {
+          _loading = false;
+          _error = e.toString();
+        });
+      }
     }
   }
 
   void _enterDir(TianyiFile dir) {
-    if (_selectMode) return;
-    _crumbs.add(_TianyiCrumb(dir.id, dir.name));
-    _parentId = dir.id;
-    _currentName = dir.name;
-    _selected.clear();
-    _load();
-  }
-
-  void _goCrumb(int index) {
-    if (index == _crumbs.length - 1) return;
-    _crumbs = _crumbs.sublist(0, index + 1);
-    final c = _crumbs.last;
-    _parentId = c.id;
-    _currentName = c.name;
-    _selected.clear();
-    _load();
-  }
-
-  void _goUp() {
-    if (_crumbs.length <= 1) return;
-    _goCrumb(_crumbs.length - 2);
-  }
-
-  void _toggleSelect(String id) {
     setState(() {
-      if (_selected.contains(id)) {
-        _selected.remove(id);
-      } else {
-        _selected.add(id);
+      _crumbs.add((dir.id, dir.name));
+      _parentId = dir.id;
+      _currentName = dir.name;
+      _files = [];
+      _loading = true;
+    });
+    _load();
+  }
+
+  void _toBreadcrumb(int index) {
+    if (index >= _crumbs.length - 1) return;
+    setState(() {
+      _crumbs.removeRange(index + 1, _crumbs.length);
+      _parentId = _crumbs.last.$1;
+      _currentName = _crumbs.last.$2;
+      _files = [];
+      _error = null;
+      _selectMode = false;
+      _selected.clear();
+    });
+    _load();
+  }
+
+  // ---------------- 多选 ----------------
+
+  void _enterSelectMode(TianyiFile file) {
+    setState(() {
+      _selectMode = true;
+      _selected.add(file.id);
+    });
+  }
+
+  void _toggleSelect(TianyiFile file) {
+    setState(() {
+      if (!_selected.remove(file.id)) {
+        _selected.add(file.id);
       }
     });
   }
 
-  void _selectAll() {
+  void _exitSelectMode() {
     setState(() {
-      _selected
-        ..clear()
-        ..addAll(_files.map((e) => e.id));
+      _selectMode = false;
+      _selected.clear();
     });
   }
 
-  void _clearSelect() => setState(_selected.clear);
-
-  Map<String, bool> _isDirByIds(Iterable<String> ids) {
-    final map = <String, bool>{};
-    for (final f in _files) {
-      if (ids.contains(f.id)) map[f.id] = f.isDir;
-    }
-    return map;
-  }
-
-  Future<void> _showFileActions(TianyiFile file) async {
-    await MiuixActionSheet.show<String>(
-      context,
-      title: file.name,
-      actions: [
-        if (!file.isDir)
-          MiuixSheetAction(label: '下载', value: 'download', icon: MiuixIcons.download),
-        MiuixSheetAction(label: '重命名', value: 'rename', icon: MiuixIcons.edit),
-        MiuixSheetAction(label: '移动到', value: 'move', icon: MiuixIcons.folder),
-        MiuixSheetAction(
-          label: '删除',
-          value: 'delete',
-          icon: MiuixIcons.delete,
-          isDestructive: true,
-        ),
-      ],
-      onAction: (v) {
-        switch (v) {
-          case 'download':
-            _downloadFile(file);
-            break;
-          case 'rename':
-            _renameFile(file);
-            break;
-          case 'move':
-            _moveFiles({file.id});
-            break;
-          case 'delete':
-            _deleteFiles({file.id});
-            break;
-        }
-      },
-    );
-  }
-
-  Future<void> _downloadFile(TianyiFile file) async {
-    if (file.isDir) return;
-    setState(() => _downloading = true);
-    try {
-      final url = await _client.getDownloadUrl(file.id, file.name);
-      if (url.isEmpty) throw Exception('未获取到下载地址');
-      if (!await ensureStoragePermission(context)) return;
-      final dir = await defaultDownloadDir();
-      final err = await DownloadService.addDirectUrl(
-        url: url,
-        fileName: file.name,
-        cookie: '',
-        path: dir,
-        maxConnections: 8,
-        referer: 'https://cloud.189.cn/',
-        userAgent: TianyiClient.pcUa,
-      );
-      if (!mounted) return;
-      MiuixToast.show(err ?? '已加入下载队列');
-      if (err == null) {
-        DownloadManager.I.startPolling();
-      }
-    } catch (e) {
-      if (mounted) MiuixToast.show('下载失败: $e');
-    } finally {
-      if (mounted) setState(() => _downloading = false);
-    }
-  }
-
-  Future<void> _downloadSelected() async {
-    if (_selected.isEmpty) return;
-    setState(() => _downloading = true);
-    try {
-      final selected = _files.where((f) => _selected.contains(f.id)).toList();
-      final files = await _expandSelection(selected);
-      if (!await ensureStoragePermission(context)) return;
-      final dir = await defaultDownloadDir();
-      var ok = 0;
-      for (final f in files) {
-        try {
-          final url = await _client.getDownloadUrl(f.id, f.name);
-          if (url.isEmpty) continue;
-          final err = await DownloadService.addDirectUrl(
-            url: url,
-            fileName: f.name,
-            cookie: '',
-            path: dir,
-            maxConnections: 8,
-            referer: 'https://cloud.189.cn/',
-            userAgent: TianyiClient.pcUa,
-          );
-          if (err == null) ok++;
-        } catch (_) {}
-      }
-      if (!mounted) return;
-      MiuixToast.show(ok > 0 ? '已添加 $ok 个下载任务' : '未能添加下载任务');
-      if (ok > 0) DownloadManager.I.startPolling();
-      _clearSelect();
-    } finally {
-      if (mounted) setState(() => _downloading = false);
-    }
-  }
-
-  Future<List<TianyiFile>> _expandSelection(List<TianyiFile> selected) async {
-    final out = <TianyiFile>[];
-    for (final item in selected) {
-      if (!item.isDir) {
-        out.add(item);
+  void _selectAllFiles() {
+    final ids = _files.map((f) => f.id).toSet();
+    setState(() {
+      if (_selected.length == ids.length) {
+        _selected.clear();
       } else {
-        await _collectFiles(item.id, out);
+        _selected
+          ..clear()
+          ..addAll(ids);
       }
-      if (out.length >= 500) break;
-    }
-    return out;
+    });
   }
 
-  Future<void> _collectFiles(String parentId, List<TianyiFile> out) async {
-    if (out.length >= 500) return;
-    final children = await _client.listFiles(parentId);
-    for (final c in children) {
-      if (c.isDir) {
-        await _collectFiles(c.id, out);
-      } else {
-        out.add(c);
-      }
-      if (out.length >= 500) return;
-    }
+  String? _validateName(String name) {
+    if (name.isEmpty) return '名称不能为空';
+    if (name.contains('/') || name.contains('\\')) return '名称不能包含 / 或 \\';
+    return null;
   }
 
   Future<void> _renameFile(TianyiFile file) async {
-    final controller = TextEditingController(text: file.name);
-    final name = await showDialog<String>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('重命名'),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          decoration: const InputDecoration(hintText: '输入新名称'),
-          onSubmitted: (v) => Navigator.of(ctx).pop(v.trim()),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('取消')),
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(controller.text.trim()),
-            child: const Text('确定'),
-          ),
-        ],
-      ),
+    final newName = await miuixInputDialog(
+      context,
+      title: '重命名',
+      hint: '输入新名称',
+      initialText: file.name,
     );
-    if (name == null || name.isEmpty || name == file.name) return;
+    if (newName == null || !mounted) return;
+    final trimmed = newName.trim();
+    if (trimmed == file.name) return;
+    final err = _validateName(trimmed);
+    if (err != null) {
+      _toast(err);
+      return;
+    }
+    if (_managing) return;
     setState(() => _managing = true);
     try {
-      await _client.renameFile(file.id, name, file.isDir);
-      if (!mounted) return;
-      MiuixToast.show('已重命名');
-      _load();
+      await _client.renameFile(file.id, trimmed);
+      _toast('已重命名');
+      await _load();
     } catch (e) {
-      if (mounted) MiuixToast.show('重命名失败: $e');
+      AppLogger.I.e('tianyi', '重命名失败: $e');
+      _toast('重命名失败: $e');
     } finally {
       if (mounted) setState(() => _managing = false);
     }
   }
 
   Future<void> _moveFiles(Set<String> ids) async {
-    if (ids.isEmpty) return;
-    final isDirs = _isDirByIds(ids);
-    final dest = await Navigator.of(context).push<String>(
-      MaterialPageRoute(
-        builder: (_) => MoveTargetPage(
-          root: const MoveFolder(TianyiClient.rootId, '天翼云盘'),
-          movedIds: ids,
-          loadFolders: (parent) async {
-            final files = await _client.listFiles(parent.id);
-            return files
-                .where((f) => f.isDir)
-                .map((f) => MoveFolder(f.id, f.name))
-                .toList();
-          },
-        ),
-      ),
-    );
-    if (dest == null || dest.isEmpty) return;
+    if (ids.isEmpty || _managing) return;
     setState(() => _managing = true);
     try {
-      await _client.moveFiles(
-        ids.toList(),
-        fromParentId: _parentId,
-        toParentId: dest,
-        isDirsById: isDirs,
+      final toId = await Navigator.of(context).push<String>(
+        MaterialPageRoute(
+          builder: (_) => MoveTargetPage(
+            root: const MoveFolder(TianyiClient.rootId, '全部文件'),
+            movedIds: ids,
+            loadFolders: (parent) async {
+              final files = await _client.listFiles(parent.id);
+              return files
+                  .where((f) => f.isDir)
+                  .map((f) => MoveFolder(f.id, f.name))
+                  .toList();
+            },
+          ),
+        ),
       );
-      if (!mounted) return;
-      MiuixToast.show('移动成功');
-      _selected.clear();
-      _load();
+      if (!mounted || toId == null) return;
+      if (toId == _parentId) {
+        _toast('目标目录与当前目录相同');
+        return;
+      }
+      final isDirs = _isDirByIds(ids);
+      await _client.moveFiles(ids.toList(), fromParentId: _parentId, toParentId: toId, isDirsById: isDirs);
+      _toast('已移动 ${ids.length} 项');
+      _exitSelectMode();
+      await _load();
     } catch (e) {
-      if (mounted) MiuixToast.show('移动失败: $e');
+      AppLogger.I.e('tianyi', '移动失败: $e');
+      _toast('移动失败: $e');
     } finally {
       if (mounted) setState(() => _managing = false);
     }
@@ -354,23 +246,24 @@ class _TianyiDrivePageState extends State<TianyiDrivePage>
     if (ids.isEmpty || _deleting || _deleteConfirming) return;
     _deleteConfirming = true;
     try {
+      final count = ids.length;
       final ok = await confirmMiuix(
         context,
         title: '删除文件',
-        content: '确定删除选中的 ${ids.length} 项吗？此操作不可恢复。',
-        okText: '删除',
-        destructive: true,
+        content: '将把选中的 $count 项移入回收站，确定？',
+        confirmText: '删除',
+        danger: true,
       );
-      if (!ok || !mounted) return;
+      if (ok != true || !mounted) return;
       setState(() => _deleting = true);
       try {
         await _client.deleteFiles(ids.toList(), _isDirByIds(ids));
-        if (!mounted) return;
-        MiuixToast.show('已删除');
-        _selected.clear();
-        _load();
+        _toast('已移入回收站 $count 项');
+        _exitSelectMode();
+        await _load();
       } catch (e) {
-        if (mounted) MiuixToast.show('删除失败: $e');
+        AppLogger.I.e('tianyi', '删除失败: $e');
+        _toast('删除失败: $e');
       } finally {
         if (mounted) setState(() => _deleting = false);
       }
@@ -379,63 +272,212 @@ class _TianyiDrivePageState extends State<TianyiDrivePage>
     }
   }
 
-  Future<void> _createFolder() async {
-    final controller = TextEditingController();
-    final name = await showDialog<String>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('新建文件夹'),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          decoration: const InputDecoration(hintText: '文件夹名称'),
-          onSubmitted: (v) => Navigator.of(ctx).pop(v.trim()),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('取消')),
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(controller.text.trim()),
-            child: const Text('创建'),
-          ),
-        ],
-      ),
-    );
-    if (name == null || name.isEmpty) return;
+  // ---------------- 下载 ----------------
+
+  Future<void> _batchDownload() async {
+    if (_selected.isEmpty || _downloading) return;
+    setState(() => _downloading = true);
+    _toast('正在扫描文件夹…');
     try {
-      await _client.createFolder(_parentId, name);
-      if (!mounted) return;
-      MiuixToast.show('文件夹已创建');
-      _load();
+      final items = await _expandSelection(_selected);
+      if (items.isEmpty) {
+        _toast('没有可下载的文件');
+        return;
+      }
+      final added = await _downloadFileList(items);
+      _toast('已添加 $added 个下载任务');
+      DownloadManager.I.startPolling();
+      _exitSelectMode();
     } catch (e) {
-      if (mounted) MiuixToast.show('创建失败: $e');
+      _toast('批量下载失败: $e');
+    } finally {
+      if (mounted) setState(() => _downloading = false);
+    }
+  }
+
+  Future<void> _downloadFile(TianyiFile file) async {
+    try {
+      final url = await _client.getDownloadUrl(file);
+      final app = AppState.I;
+      final base = await app.effectiveDownloadDir();
+      final err = await DownloadService.addDirectUrl(
+        url: url,
+        fileName: file.name,
+        cookie: '',
+        path: base,
+        maxConnections: 8,
+        referer: TianyiClient.driveReferer,
+        userAgent: TianyiClient.pcUa,
+      );
+      if (err != null) throw Exception(err);
+      _toast('已加入下载队列');
+      DownloadManager.I.startPolling();
+    } catch (e) {
+      AppLogger.I.e('tianyi', '下载失败 ${file.name}: $e');
+      _toast('下载失败: $e');
+    }
+  }
+
+  Future<List<(TianyiFile, String)>> _expandSelection(
+      Set<String> selected) async {
+    final result = <(TianyiFile, String)>[];
+    for (final f in _files) {
+      if (!selected.contains(f.id)) continue;
+      if (f.isDir) {
+        result.addAll(await _collectFiles(f.id, '${f.name}/'));
+      } else {
+        result.add((f, ''));
+      }
+    }
+    return result;
+  }
+
+  Future<List<(TianyiFile, String)>> _collectFiles(
+      String parentId, String relPath,
+      {int depth = 0}) async {
+    if (depth > 8) return [];
+    final files = await _client.listFiles(parentId);
+    final result = <(TianyiFile, String)>[];
+    for (final f in files) {
+      if (result.length >= 500) break;
+      if (f.isDir) {
+        result.addAll(await _collectFiles(
+            f.id, '$relPath${f.name}/',
+            depth: depth + 1));
+      } else {
+        result.add((f, relPath));
+      }
+    }
+    return result;
+  }
+
+  Future<int> _downloadFileList(List<(TianyiFile, String)> items) async {
+    final app = AppState.I;
+    final base = await app.effectiveDownloadDir();
+    var added = 0;
+    const batchSize = 20;
+    for (var i = 0; i < items.length; i += batchSize) {
+      final end = (i + batchSize) > items.length ? items.length : (i + batchSize);
+      final batch = items.sublist(i, end);
+      for (final (f, rel) in batch) {
+        try {
+          final url = await _client.getDownloadUrl(f);
+          final path = rel.isEmpty ? base : '$base/$rel';
+          final err = await DownloadService.addDirectUrl(
+            url: url,
+            fileName: f.name,
+            cookie: '',
+            path: path,
+            maxConnections: 8,
+            batchTotal: items.length,
+            referer: TianyiClient.driveReferer,
+            userAgent: TianyiClient.pcUa,
+          );
+          if (err == null) added++;
+        } catch (e) {
+          AppLogger.I.e('tianyi', '取直链失败 ${f.name}: $e');
+        }
+      }
+    }
+    return added;
+  }
+
+  // ---------------- 上传 ----------------
+
+  Future<void> _showUploadMenu() async {
+    final action = await MiuixActionSheet.show<String>(
+      context,
+      title: '上传到「$_currentName」',
+      actions: [
+        (
+          icon: Icons.create_new_folder_rounded,
+          text: '新建文件夹',
+          value: 'newfolder',
+          color: null
+        ),
+        (
+          icon: Icons.upload_file_rounded,
+          text: '上传文件',
+          value: 'file',
+          color: null
+        ),
+        (
+          icon: Icons.drive_folder_upload_rounded,
+          text: '上传文件夹',
+          value: 'dir',
+          color: null
+        ),
+      ],
+    );
+    if (!mounted || action == null) return;
+    switch (action) {
+      case 'newfolder':
+        await _createFolder();
+      case 'file':
+        await _pickFiles();
+      case 'dir':
+        await _pickFolder();
+    }
+  }
+
+  Future<void> _createFolder() async {
+    final name = await miuixInputDialog(
+      context,
+      title: '新建文件夹',
+      hint: '输入文件夹名称',
+    );
+    if (name == null || !mounted) return;
+    final trimmed = name.trim();
+    final err = _validateName(trimmed);
+    if (err != null) {
+      _toast(err);
+      return;
+    }
+    try {
+      await _client.createFolder(_parentId, trimmed);
+      _toast('已创建文件夹');
+      await _load();
+    } catch (e) {
+      _toast('创建失败: $e');
     }
   }
 
   Future<void> _pickFiles() async {
-    final sources = await UploadPicker.pickFiles();
-    if (sources.isEmpty) return;
-    UploadManager.I.addFiles(
-      sources,
-      _parentId,
-      provider: UploadProvider.tianyi,
-    );
-    if (mounted) MiuixToast.show('已加入上传队列');
+    try {
+      final sources = await UploadPicker.pickFiles();
+      if (!mounted || sources.isEmpty) return;
+      UploadManager.I.addFiles(
+        sources,
+        _parentId,
+        provider: UploadProvider.tianyi,
+      );
+      _toast('已加入 ${sources.length} 个上传任务，可在「上传」页查看');
+    } catch (e) {
+      _toast('选择文件失败: $e');
+    }
   }
 
   Future<void> _pickFolder() async {
-    if (!await ensureStoragePermission(context)) return;
-    final result = await UploadPicker.pickFolder();
+    final FolderPickResult result;
+    try {
+      result = await UploadPicker.pickFolder();
+    } catch (e) {
+      _toast('选择文件夹失败: $e');
+      return;
+    }
+    if (!mounted) return;
     if (result.canceled) return;
     if (result.needPermission) {
-      if (mounted) MiuixToast.show('请先授予存储权限');
+      await ensureStoragePermission(context, purpose: '上传文件夹');
+      if (mounted) _toast('授权完成后请重新选择文件夹');
       return;
     }
     if (result.error != null) {
-      if (mounted) MiuixToast.show('选择文件夹失败: ${result.error}');
+      _toast(result.error!);
       return;
     }
     if (result.files.isEmpty && result.emptyDirs.isEmpty) {
-      if (mounted) MiuixToast.show('文件夹为空');
+      _toast('所选文件夹为空');
       return;
     }
     UploadManager.I.addFolderBatch(
@@ -445,162 +487,94 @@ class _TianyiDrivePageState extends State<TianyiDrivePage>
       rootFolderName: result.rootName,
       provider: UploadProvider.tianyi,
     );
-    if (mounted) MiuixToast.show('已加入上传队列');
+    _toast('已加入 ${result.files.length} 个上传任务，可在「上传」页查看');
   }
 
-  void _showUploadMenu() {
-    MiuixActionSheet.show<String>(
-      context,
-      title: '上传到当前目录',
-      actions: const [
-        MiuixSheetAction(label: '新建文件夹', value: 'folder', icon: MiuixIcons.folder),
-        MiuixSheetAction(label: '上传文件', value: 'files', icon: MiuixIcons.upload),
-        MiuixSheetAction(label: '上传文件夹', value: 'dir', icon: MiuixIcons.folder),
-      ],
-      onAction: (v) {
-        switch (v) {
-          case 'folder':
-            _createFolder();
-            break;
-          case 'files':
-            _pickFiles();
-            break;
-          case 'dir':
-            _pickFolder();
-            break;
-        }
-      },
-    );
-  }
-
-  void _openSearch() {
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => const OtherSearchPage(provider: NetdiskProvider.tianyi),
-      ),
-    );
-  }
-
-  Future<void> _logout() async {
-    final ok = await confirmMiuix(
-      context,
-      title: '退出登录',
-      content: '确定退出天翼云盘账号吗？',
-      okText: '退出',
-      destructive: true,
-    );
-    if (!ok) return;
-    await TianyiState.I.logout();
-    if (!mounted) return;
-    Navigator.of(context).pop();
-  }
+  // ---------------- UI ----------------
 
   @override
   Widget build(BuildContext context) {
-    super.build(context);
     final colors = MiuixTheme.of(context).colors;
-
     return MiuixScaffold(
-      containerColor: colors.surface,
       topBar: MiuixTopAppBar(
-        title: _selectMode ? '已选 ${_selected.length} 项' : _currentName,
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 20),
-          onPressed: () {
-            if (_selectMode) {
-              _clearSelect();
-            } else if (_crumbs.length > 1) {
-              _goUp();
-            } else {
-              Navigator.of(context).maybePop();
-            }
-          },
+        title: _selectMode ? '已选 ${_selected.length} 项' : '天翼云盘',
+        navigationIcon: MiuixIconButton(
+          onPressed: () => Navigator.of(context).maybePop(),
+          child: MiuixIcon(
+              icon: Icons.arrow_back_ios_new_rounded,
+              tint: colors.onSurfaceContainer,
+              size: 20),
         ),
         actions: _selectMode
             ? [
-                appCompactTextButton('全选', onPressed: _files.isEmpty ? null : _selectAll),
-                appCompactTextButton('取消', onPressed: _clearSelect),
+                appCompactTextButton('全选', onPressed: _selectAllFiles),
+                const SizedBox(width: 4),
+                appCompactTextButton('取消', onPressed: _exitSelectMode),
               ]
             : [
-                IconButton(icon: const Icon(MiuixIcons.search), onPressed: _openSearch),
-                IconButton(icon: const Icon(MiuixIcons.upload), onPressed: _showUploadMenu),
-                IconButton(icon: const Icon(MiuixIcons.refresh), onPressed: _load),
-                IconButton(
-                  icon: const Icon(Icons.logout_rounded, size: 20),
-                  onPressed: _logout,
+                MiuixIconButton(
+                  onPressed: _openSearch,
+                  child: MiuixIcon(
+                      icon: Icons.search_rounded, tint: colors.primary),
+                ),
+                MiuixIconButton(
+                  onPressed: _showUploadMenu,
+                  child: MiuixIcon(
+                      icon: Icons.upload_rounded, tint: colors.primary),
+                ),
+                MiuixIconButton(
+                  onPressed: _load,
+                  child: MiuixIcon(
+                      icon: Icons.refresh_rounded, tint: colors.primary),
+                ),
+                MiuixIconButton(
+                  onPressed: _confirmLogout,
+                  child: MiuixIcon(
+                      icon: Icons.logout_rounded, tint: colors.primary),
                 ),
               ],
       ),
-      child: Column(
-        children: [
-          if (_crumbs.length > 1) _buildBreadcrumbs(colors),
-          Expanded(
-            child: BodySwitcher(
-              loading: _loading,
-              error: _error,
-              isEmpty: _files.isEmpty,
-              onRetry: _load,
-              onErrorAction: () => handleDriveErrorAction(
-                context,
-                _error,
-                onRelogin: () async {
-                  await TianyiState.I.logout();
-                  if (!context.mounted) return;
-                  Navigator.of(context).push(
-                    MaterialPageRoute(builder: (_) => const TianyiLoginPage()),
-                  );
-                },
-              ),
-              emptyTitle: '文件夹为空',
-              child: MiuixPullToRefresh(
-                onRefresh: _load,
-                child: ListView.builder(
-                  padding: const EdgeInsets.fromLTRB(12, 8, 12, 100),
-                  itemCount: _files.length,
-                  itemBuilder: (context, index) {
-                    final file = _files[index];
-                    return StaggeredFileItem(
-                      index: index,
-                      child: _buildFileRow(file, colors),
-                    );
-                  },
-                ),
-              ),
-            ),
-          ),
-          if (_selectMode) _buildSelectBar(colors),
-        ],
+      content: (padding) => Padding(
+        padding: padding,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (_crumbs.length > 1) _buildBreadcrumb(colors),
+            Expanded(child: _buildBody()),
+            if (_selectMode) _buildSelectBar(),
+          ],
+        ),
       ),
     );
   }
 
-  Widget _buildBreadcrumbs(MiuixColors colors) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+  Widget _buildBreadcrumb(MiuixColors colors) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
       child: SingleChildScrollView(
         scrollDirection: Axis.horizontal,
         child: Row(
           children: [
             for (var i = 0; i < _crumbs.length; i++) ...[
-              GestureDetector(
-                onTap: () => _goCrumb(i),
-                child: Text(
-                  _crumbs[i].name,
-                  style: TextStyle(
-                    fontSize: 12,
+              if (i > 0)
+                MiuixIcon(
+                    icon: Icons.chevron_right_rounded,
+                    size: 16,
+                    tint: colors.onSurfaceSecondary),
+              MiuixPressable(
+                onPressed: () => _toBreadcrumb(i),
+                borderRadius: BorderRadius.circular(6),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+                  child: MiuixText(
+                    _crumbs[i].$2,
+                    fontSize: 13,
                     color: i == _crumbs.length - 1
-                        ? colors.onSurface
-                        : colors.primary,
+                        ? colors.primary
+                        : colors.onSurfaceSecondary,
                   ),
                 ),
               ),
-              if (i != _crumbs.length - 1)
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 6),
-                  child: Text('/',
-                      style: TextStyle(fontSize: 12, color: colors.onSurfaceSecondary)),
-                ),
             ],
           ],
         ),
@@ -608,140 +582,265 @@ class _TianyiDrivePageState extends State<TianyiDrivePage>
     );
   }
 
-  Widget _buildFileRow(TianyiFile file, MiuixColors colors) {
+  Widget _buildSelectBar() {
+    final count = _selected.length;
+    final colors = MiuixTheme.of(context).colors;
+    final busy = _deleting || _managing;
+    final actions = <Widget>[
+      if (count == 1)
+        appCompactTextButton(
+          '重命名',
+          onPressed: _downloading
+              ? null
+              : () {
+                  final file =
+                      _files.firstWhere((f) => f.id == _selected.first);
+                  _renameFile(file);
+                },
+          color: colors.primary,
+        ),
+      appCompactTextButton(
+        '删除',
+        onPressed: _downloading ? null : () => _deleteFiles(_selected),
+        color: Colors.redAccent,
+      ),
+      appCompactTextButton(
+        '移动到',
+        onPressed: _downloading ? null : () => _moveFiles(_selected),
+        color: colors.primary,
+      ),
+      appCompactTextButton(
+        _downloading ? '下载中' : '下载($count)',
+        onPressed: _downloading || count == 0 ? null : _batchDownload,
+        color: colors.primary,
+      ),
+    ];
+    return Container(
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+      decoration: BoxDecoration(
+        color: colors.surfaceContainer,
+        border: Border(top: BorderSide(color: colors.dividerLine, width: 0.5)),
+      ),
+      child: SafeArea(
+        top: false,
+        child: busy
+            ? Row(
+                children: [
+                  Expanded(
+                    child: Center(
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          ),
+                          const SizedBox(width: 8),
+                          MiuixText('处理中…',
+                              fontSize: 13,
+                              color: colors.onSurfaceSecondary),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              )
+            : Row(
+                children: [
+                  for (var i = 0; i < actions.length; i++) ...[
+                    if (i > 0) const SizedBox(width: 8),
+                    Expanded(child: actions[i]),
+                  ],
+                ],
+              ),
+      ),
+    );
+  }
+
+  Future<void> _relogin() async {
+    await Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => const AliyunLoginPage(),
+    ));
+    if (!mounted) return;
+    _error = null;
+    await _load();
+  }
+
+  Widget _buildBody() {
+    if (!TianyiState.I.isLoggedIn) {
+      return const BodySwitcher(
+          child: EmptyView(
+              icon: Icons.lock_outline_rounded,
+              text: '未登录阿里云盘',
+              subText: '请在网盘首页点击阿里云盘登录'));
+    }
+
+    if (_error != null && _files.isEmpty) {
+      return BodySwitcher(
+          child: EmptyView(
+              icon: Icons.cloud_off_rounded,
+              text: '加载失败',
+              subText: _error,
+              action: driveErrorAction(
+                  onRetry: _load, onRelogin: () => _relogin())));
+    }
+    if (_loading && _files.isEmpty) {
+      return const BodySwitcher(
+          child: Center(child: MiuixCircularProgressIndicator()));
+    }
+    if (_files.isEmpty) {
+      return const BodySwitcher(
+          child: EmptyView(
+              icon: Icons.folder_open_rounded, text: '这里空空如也'));
+    }
+    final content = MiuixPullToRefresh(
+      isRefreshing: _loading,
+      onRefresh: _load,
+      child: ListView.separated(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+        itemCount: _files.length,
+        separatorBuilder: (_, _) => const SizedBox(height: 10),
+        itemBuilder: (_, i) =>
+            StaggeredFileItem(index: i, child: _buildItem(_files[i])),
+      ),
+    );
+    return BodySwitcher(child: content);
+  }
+
+  Widget _buildItem(TianyiFile file) {
     final selected = _selected.contains(file.id);
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: AppCard(
-        insideMargin: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-        colors: appListCardColors(context),
-        onPressed: () {
-          if (_selectMode) {
-            _toggleSelect(file.id);
-          } else if (file.isDir) {
-            _enterDir(file);
-          } else {
-            _showFileActions(file);
-          }
-        },
-        onLongPress: () => _toggleSelect(file.id),
+    final colors = MiuixTheme.of(context).colors;
+    return AppCard(
+      colors: appListCardColors(context),
+      onPressed: () {
+        if (_selectMode) {
+          _toggleSelect(file);
+        } else if (file.isDir) {
+          _enterDir(file);
+        } else {
+          _showFileActions(file);
+        }
+      },
+      onLongPress: _selectMode ? null : () => _enterSelectMode(file),
+      child: Container(
+        padding: const EdgeInsets.all(12),
         child: Row(
           children: [
-            if (_selectMode)
-              Padding(
-                padding: const EdgeInsets.only(right: 10),
-                child: Icon(
-                  selected ? MiuixIcons.checkCircle : MiuixIcons.circle,
-                  color: selected ? colors.primary : colors.onSurfaceSecondary,
-                  size: 20,
-                ),
-              ),
             FileIcon(isDir: file.isDir, name: file.name),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
+                  MiuixText(
                     file.name,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w400,
-                      color: colors.onSurface,
-                    ),
+                    color: colors.onSurfaceContainer,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w400,
                   ),
-                  const SizedBox(height: 2),
-                  Text(
+                  const SizedBox(height: 4),
+                  MiuixText(
                     file.isDir ? '文件夹' : formatBytes(file.size),
-                    style: TextStyle(fontSize: 12, color: colors.onSurfaceSecondary),
+                    color: colors.onSurfaceSecondary,
+                    fontSize: 12,
                   ),
                 ],
               ),
             ),
-            if (!_selectMode)
-              IconButton(
-                icon: Icon(MiuixIcons.more, size: 18, color: colors.onSurfaceSecondary),
-                onPressed: () => _showFileActions(file),
-              ),
+            if (_selectMode)
+              MiuixIcon(
+                icon: selected
+                    ? Icons.check_circle_rounded
+                    : Icons.radio_button_unchecked_rounded,
+                tint: selected ? colors.primary : colors.onSurfaceSecondary,
+                size: 22,
+              )
+            else
+              MiuixIcon(
+                  icon: Icons.chevron_right_rounded,
+                  tint: colors.onSurfaceSecondary,
+                  size: 20),
           ],
         ),
       ),
     );
   }
 
-  Widget _buildSelectBar(MiuixColors colors) {
-    final busy = _downloading || _deleting || _managing;
-    return Container(
-      padding: const EdgeInsets.fromLTRB(12, 10, 12, 14),
-      decoration: BoxDecoration(
-        color: colors.surface,
-        border: Border(top: BorderSide(color: colors.dividerLine, width: 0.5)),
-      ),
-      child: SafeArea(
-        top: false,
-        child: busy
-            ? const Center(
-                child: Padding(
-                  padding: EdgeInsets.all(8),
-                  child: SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  ),
-                ),
-              )
-            : Row(
-                children: [
-                  Expanded(
-                    child: appCompactTextButton(
-                      '重命名',
-                      onPressed: _selected.length == 1
-                          ? () {
-                              final id = _selected.first;
-                              final f = _files.where((e) => e.id == id).firstOrNull;
-                              if (f != null) _renameFile(f);
-                            }
-                          : null,
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: appCompactTextButton(
-                      '移动到',
-                      onPressed: _selected.isNotEmpty
-                          ? () => _moveFiles(Set<String>.from(_selected))
-                          : null,
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: appCompactTextButton(
-                      '下载(${_selected.length})',
-                      onPressed: _selected.isNotEmpty ? _downloadSelected : null,
-                      color: colors.primary,
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: appCompactTextButton(
-                      '删除',
-                      onPressed: _selected.isNotEmpty
-                          ? () => _deleteFiles(Set<String>.from(_selected))
-                          : null,
-                      color: Colors.redAccent,
-                    ),
-                  ),
-                ],
-              ),
-      ),
+  void _showFileActions(TianyiFile file) {
+    MiuixActionSheet.show<String>(
+      context,
+      title: file.name,
+      actions: [
+        (
+          icon: Icons.download_rounded,
+          text: '立即下载',
+          value: 'download',
+          color: null
+        ),
+        (
+          icon: Icons.drive_file_move_rounded,
+          text: '移动到',
+          value: 'move',
+          color: null
+        ),
+        (
+          icon: Icons.drive_file_rename_outline_rounded,
+          text: '重命名',
+          value: 'rename',
+          color: null
+        ),
+        (
+          icon: Icons.delete_outline_rounded,
+          text: '删除',
+          value: 'delete',
+          color: AppColors.red
+        ),
+      ],
+    ).then((v) {
+      if (v == null) return;
+      switch (v) {
+        case 'download':
+          _downloadFile(file);
+        case 'move':
+          _moveFiles({file.id});
+        case 'rename':
+          _renameFile(file);
+        case 'delete':
+          _deleteFiles({file.id});
+      }
+    });
+  }
+
+  Future<void> _confirmLogout() async {
+    final ok = await confirmMiuix(
+      context,
+      title: '退出阿里云盘',
+      content: '确定退出登录吗？退出后需要重新登录才能访问网盘文件。',
+      confirmText: '退出',
+      danger: true,
     );
+    if (ok == true) {
+      await TianyiState.I.logout();
+      if (mounted) {
+        setState(() {
+          _files = [];
+          _parentId = TianyiClient.rootId;
+          _currentName = '全部文件';
+          _crumbs
+            ..clear()
+            ..add((TianyiClient.rootId, '全部文件'));
+        });
+        Navigator.of(context).pop();
+      }
+    }
+  }
+
+  void _toast(String msg) {
+    if (!mounted) return;
+    MiuixToast.show(msg);
   }
 }
 
-class _TianyiCrumb {
-  final String id;
-  final String name;
-  const _TianyiCrumb(this.id, this.name);
-}
