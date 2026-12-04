@@ -15,6 +15,7 @@ import 'netdisk123_diag_page.dart';
 import 'netdisk123_pay_page.dart';
 import '../../utils/app_logger.dart';
 import '../../utils/format.dart';
+import '../../utils/permission.dart';
 import '../../widgets/empty_view.dart';
 import '../../widgets/file_icon.dart';
 import '../../widgets/file_list_anim.dart';
@@ -85,18 +86,104 @@ class _Netdisk123DrivePageState extends State<Netdisk123DrivePage>
       context,
       title: '上传到「$_currentName」',
       actions: [
-        (icon: Icons.upload_file_rounded, text: '上传文件', value: 'file', color: null),
+        (
+          icon: Icons.create_new_folder_rounded,
+          text: '新建文件夹',
+          value: 'newfolder',
+          color: null
+        ),
+        (
+          icon: Icons.upload_file_rounded,
+          text: '上传文件',
+          value: 'file',
+          color: null
+        ),
+        (
+          icon: Icons.drive_folder_upload_rounded,
+          text: '上传文件夹',
+          value: 'dir',
+          color: null
+        ),
       ],
     );
-    if (action != 'file') return;
-    final sources = await UploadPicker.pickFiles();
-    if (sources.isEmpty) return;
-    UploadManager.I.addFiles(
-      sources,
-      _parentId,
+    if (!mounted || action == null) return;
+    switch (action) {
+      case 'newfolder':
+        await _createFolder();
+      case 'file':
+        await _pickFiles();
+      case 'dir':
+        await _pickFolder();
+    }
+  }
+
+  Future<void> _createFolder() async {
+    final name = await miuixInputDialog(
+      context,
+      title: '新建文件夹',
+      hint: '输入文件夹名称',
+    );
+    if (name == null || !mounted) return;
+    final trimmed = name.trim();
+    if (trimmed.isEmpty) {
+      _toast('名称不能为空');
+      return;
+    }
+    try {
+      await _client.createFolder(_parentId, trimmed);
+      _toast('已创建文件夹');
+      await _load();
+    } catch (e) {
+      _toast('创建失败: $e');
+    }
+  }
+
+  Future<void> _pickFiles() async {
+    try {
+      final sources = await UploadPicker.pickFiles();
+      if (!mounted || sources.isEmpty) return;
+      UploadManager.I.addFiles(
+        sources,
+        _parentId,
+        provider: UploadProvider.netdisk123,
+      );
+      _toast('已加入 ${sources.length} 个上传任务，可在「上传」页查看');
+    } catch (e) {
+      _toast('选择文件失败: $e');
+    }
+  }
+
+  Future<void> _pickFolder() async {
+    final FolderPickResult result;
+    try {
+      result = await UploadPicker.pickFolder();
+    } catch (e) {
+      _toast('选择文件夹失败: $e');
+      return;
+    }
+    if (!mounted) return;
+    if (result.canceled) return;
+    if (result.needPermission) {
+      await ensureStoragePermission(context, purpose: '上传文件夹');
+      if (mounted) _toast('授权完成后请重新选择文件夹');
+      return;
+    }
+    if (result.error != null) {
+      _toast(result.error!);
+      return;
+    }
+    if (result.files.isEmpty && result.emptyDirs.isEmpty) {
+      _toast('所选文件夹为空');
+      return;
+    }
+    UploadManager.I.addFolderBatch(
+      files: result.files,
+      emptyDirs: result.emptyDirs,
+      targetDirFid: _parentId,
+      rootFolderName: result.rootName,
       provider: UploadProvider.netdisk123,
     );
-    _toast('已加入 ${sources.length} 个上传任务，可在「上传」页查看');
+    _toast('已加入 ${result.files.length} 个上传任务，可在「上传」页查看');
   }
 
   Future<void> _load() async {
