@@ -65,14 +65,22 @@ class DownloadManager extends ChangeNotifier {
       tasks
         ..clear()
         ..addAll(list);
-      // 下载管理：下载中的任务固定在最上面，其余按创建时间倒序
+      // 下载管理：下载中/排队的任务固定在最上面，其余按完成时间倒序
       tasks.sort((a, b) {
-        final aRunning = a.status == GopeedStatus.running ? 0 : 1;
-        final bRunning = b.status == GopeedStatus.running ? 0 : 1;
-        final byStatus = aRunning.compareTo(bRunning);
+        final aActive = a.status.isActive ? 0 : 1;
+        final bActive = b.status.isActive ? 0 : 1;
+        final byStatus = aActive.compareTo(bActive);
         if (byStatus != 0) return byStatus;
-        final byTime = b.createdAt.compareTo(a.createdAt);
-        if (byTime != 0) return byTime;
+        if (aActive == 0) {
+          final byCreated = b.createdAt.compareTo(a.createdAt);
+          if (byCreated != 0) return byCreated;
+        } else {
+          // 已完成任务的 updatedAt 即下载完成时间；其他状态为最后更新时间
+          final byUpdated = b.updatedAt.compareTo(a.updatedAt);
+          if (byUpdated != 0) return byUpdated;
+          final byCreated = b.createdAt.compareTo(a.createdAt);
+          if (byCreated != 0) return byCreated;
+        }
         return b.id.compareTo(a.id);
       });
       _failed = false;

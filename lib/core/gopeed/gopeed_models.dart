@@ -1,5 +1,16 @@
 import '../../utils/types.dart';
 
+/// Gopeed 的时间字段是 RFC3339 字符串，兼容数字时间戳。
+int _toMillis(dynamic v) {
+  if (v is num) return v.toInt();
+  if (v is String) {
+    final n = int.tryParse(v);
+    if (n != null) return n;
+    return DateTime.tryParse(v)?.millisecondsSinceEpoch ?? 0;
+  }
+  return 0;
+}
+
 enum GopeedStatus {
   ready,
   running,
@@ -59,6 +70,9 @@ class GopeedTask {
   final int speed;
   final int createdAt;
 
+  /// 任务最后一次状态更新时间；已完成任务即为下载完成时间。
+  final int updatedAt;
+
   /// 下载文件的绝对路径（来自 Gopeed meta.opts.path + name；未知时为空）
   final String filePath;
 
@@ -73,6 +87,7 @@ class GopeedTask {
     required this.downloaded,
     required this.speed,
     required this.createdAt,
+    this.updatedAt = 0,
     this.filePath = '',
     this.url = '',
   });
@@ -98,7 +113,8 @@ class GopeedTask {
       size: toInt(res['size']),
       downloaded: toInt(progress['downloaded']),
       speed: toInt(progress['speed']),
-      createdAt: toInt(json['createdAt']),
+      createdAt: _toMillis(json['createdAt']),
+      updatedAt: _toMillis(json['updatedAt']),
       filePath: filePath,
       url: (req['url'] ?? '').toString(),
     );
