@@ -192,6 +192,9 @@ class MiuixToast {
   /// 由 main.dart 注入根导航 key，供顶部提示浮层使用。
   static GlobalKey<NavigatorState>? navigatorKey;
 
+  /// 关闭当前顶部提示；页面切换时调用，避免提示跟到别的页面。
+  static void dismiss() => _TopToast.dismiss();
+
   static void show(String msg, {String? actionLabel, VoidCallback? onAction}) {
     if (actionLabel == null) {
       _TopToast.show(msg);
@@ -238,6 +241,13 @@ class _TopToast {
     );
     _entry = entry;
     overlay.insert(entry);
+  }
+
+  static void dismiss() {
+    if (_entry?.mounted ?? false) {
+      _entry!.remove();
+    }
+    _entry = null;
   }
 }
 

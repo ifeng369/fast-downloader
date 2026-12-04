@@ -136,6 +136,7 @@ class _QuarkLiteAppState extends State<QuarkLiteApp>
         title: 'fast-downloader',
         debugShowCheckedModeBanner: false,
         navigatorKey: widget.navigatorKey,
+        navigatorObservers: const [_ToastRouteObserver()],
         // Material 主题提供文字/转场基座 + 暗色模式；Miuix 配色由外层跟随系统
         theme: AppTheme.light(),
         darkTheme: AppTheme.dark(),
@@ -184,6 +185,31 @@ final MiuixTextStyles _appTextStyles = MiuixTextStyles(
 class SnackbarRegistry {
   SnackbarRegistry._();
   static MiuixSnackbarHostState globalHost = MiuixSnackbarHostState();
+}
+
+/// 路由切换时关掉顶部提示，保证提示只停留在触发操作的那个页面。
+class _ToastRouteObserver extends NavigatorObserver {
+  const _ToastRouteObserver();
+
+  @override
+  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    MiuixToast.dismiss();
+  }
+
+  @override
+  void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    MiuixToast.dismiss();
+  }
+
+  @override
+  void didReplace({Route<dynamic>? newRoute, Route<dynamic>? oldRoute}) {
+    MiuixToast.dismiss();
+  }
+
+  @override
+  void didRemove(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    MiuixToast.dismiss();
+  }
 }
 
 class _BootView extends StatelessWidget {
@@ -263,7 +289,10 @@ class _RootPageState extends State<RootPage> {
   /// 外部（分享接收）请求切换页签
   void _onTabRequest() {
     final i = ShareInbox.tabRequest.value;
-    if (i != _index && mounted) setState(() => _index = i);
+    if (i != _index && mounted) {
+      MiuixToast.dismiss();
+      setState(() => _index = i);
+    }
   }
 
   @override
@@ -303,7 +332,10 @@ class _RootPageState extends State<RootPage> {
               children: [
                 NavigationRail(
                   selectedIndex: _index,
-                  onDestinationSelected: (i) => setState(() => _index = i),
+                  onDestinationSelected: (i) {
+                    if (i != _index) MiuixToast.dismiss();
+                    setState(() => _index = i);
+                  },
                   backgroundColor: surface,
                   indicatorColor: primary.withValues(alpha: 0.12),
                   selectedIconTheme: IconThemeData(color: primary),
@@ -334,7 +366,10 @@ class _RootPageState extends State<RootPage> {
             body: content,
             bottomNavigationBar: NavigationBar(
               selectedIndex: _index,
-              onDestinationSelected: (i) => setState(() => _index = i),
+              onDestinationSelected: (i) {
+                if (i != _index) MiuixToast.dismiss();
+                setState(() => _index = i);
+              },
               backgroundColor: surface,
               indicatorColor: primary.withValues(alpha: 0.12),
               destinations: [
