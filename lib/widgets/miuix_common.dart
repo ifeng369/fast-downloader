@@ -56,6 +56,10 @@ MiuixTextButton appCompactTextButton(
 /// Android 上改为屏幕中央浮层提示：底部 Snackbar 会挡住底部导航按钮。
 class MiuixToast {
   MiuixToast._();
+
+  /// 由 main.dart 注入根导航 key，供居中提示浮层使用。
+  static GlobalKey<NavigatorState>? navigatorKey;
+
   static void show(String msg, {String? actionLabel, VoidCallback? onAction}) {
     if (defaultTargetPlatform == TargetPlatform.android &&
         actionLabel == null) {
@@ -78,7 +82,7 @@ class _CenterToast {
   static OverlayEntry? _entry;
 
   static void show(String message) {
-    final overlay = appNavigatorKey.currentState?.overlay;
+    final overlay = MiuixToast.navigatorKey?.currentState?.overlay;
     if (overlay == null) {
       SnackbarRegistry.globalHost.showSnackbar(message);
       return;

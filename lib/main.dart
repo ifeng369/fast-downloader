@@ -7,6 +7,7 @@ import 'package:flutter_foreground_task/flutter_foreground_task.dart';
 import 'app.dart';
 import 'utils/single_instance.dart';
 import 'utils/window_close.dart';
+import 'widgets/miuix_common.dart';
 
 /// 全局导航 key：供窗口关闭弹窗等在任意位置弹对话框
 final GlobalKey<NavigatorState> appNavigatorKey = GlobalKey<NavigatorState>();
@@ -25,5 +26,6 @@ void main() {
   if (!kIsWeb && Platform.isWindows) {
     WindowCloseHandler.init(appNavigatorKey);
   }
+  MiuixToast.navigatorKey = appNavigatorKey;
   runApp(QuarkLiteApp(navigatorKey: appNavigatorKey));
 }
