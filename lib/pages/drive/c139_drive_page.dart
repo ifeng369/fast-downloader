@@ -304,7 +304,7 @@ class _C139DrivePageState extends State<C139DrivePage>
         fileName: file.name,
         cookie: '',
         path: base,
-        maxConnections: 32,
+        maxConnections: AppState.I.c139Connections,
         referer: C139Client.downloadReferer,
         userAgent: C139Client.pcUa,
       );
@@ -367,7 +367,7 @@ class _C139DrivePageState extends State<C139DrivePage>
             fileName: f.name,
             cookie: '',
             path: path,
-            maxConnections: 32,
+            maxConnections: AppState.I.c139Connections,
             batchTotal: items.length,
             referer: C139Client.downloadReferer,
             userAgent: C139Client.pcUa,

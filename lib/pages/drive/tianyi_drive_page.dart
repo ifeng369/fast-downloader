@@ -305,7 +305,7 @@ class _TianyiDrivePageState extends State<TianyiDrivePage>
         fileName: file.name,
         cookie: '',
         path: base,
-        maxConnections: 8,
+        maxConnections: AppState.I.tianyiConnections,
         referer: TianyiClient.driveReferer,
         userAgent: TianyiClient.pcUa,
       );
@@ -368,7 +368,7 @@ class _TianyiDrivePageState extends State<TianyiDrivePage>
             fileName: f.name,
             cookie: '',
             path: path,
-            maxConnections: 8,
+            maxConnections: AppState.I.tianyiConnections,
             batchTotal: items.length,
             referer: TianyiClient.driveReferer,
             userAgent: TianyiClient.pcUa,
@@ -660,7 +660,7 @@ class _TianyiDrivePageState extends State<TianyiDrivePage>
 
   Future<void> _relogin() async {
     await Navigator.of(context).push(MaterialPageRoute(
-      builder: (_) => const AliyunLoginPage(),
+      builder: (_) => const TianyiLoginPage(),
     ));
     if (!mounted) return;
     _error = null;

@@ -29,86 +29,16 @@ class NetdiskLogo extends StatelessWidget {
       case NetdiskProvider.netdisk123:
         return 'assets/icons/netdisk123.png';
       case NetdiskProvider.c139:
+        return 'assets/icons/c139.png';
       case NetdiskProvider.aliyun:
+        return 'assets/icons/aliyun.png';
       case NetdiskProvider.tianyi:
-        return '';
+        return 'assets/icons/tianyi.png';
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    if (provider == NetdiskProvider.tianyi) {
-      return Container(
-        width: size,
-        height: size,
-        decoration: BoxDecoration(
-          gradient: const LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [Color(0xFF2D8CFF), Color(0xFF1A5FD0)],
-          ),
-          borderRadius: BorderRadius.circular(radius),
-        ),
-        alignment: Alignment.center,
-        child: Text(
-          '天翼',
-          style: TextStyle(
-            color: Colors.white,
-            fontSize: size * 0.27,
-            fontWeight: FontWeight.w700,
-            height: 1,
-          ),
-        ),
-      );
-    }
-    if (provider == NetdiskProvider.aliyun) {
-      return Container(
-        width: size,
-        height: size,
-        decoration: BoxDecoration(
-          gradient: const LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [Color(0xFFFF7A45), Color(0xFF6C5CE7)],
-          ),
-          borderRadius: BorderRadius.circular(radius),
-        ),
-        alignment: Alignment.center,
-        child: Text(
-          '阿里',
-          style: TextStyle(
-            color: Colors.white,
-            fontSize: size * 0.27,
-            fontWeight: FontWeight.w700,
-            height: 1,
-          ),
-        ),
-      );
-    }
-    if (provider == NetdiskProvider.c139) {
-      return Container(
-        width: size,
-        height: size,
-        decoration: BoxDecoration(
-          gradient: const LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [Color(0xFF1677FF), Color(0xFF0A4FCC)],
-          ),
-          borderRadius: BorderRadius.circular(radius),
-        ),
-        alignment: Alignment.center,
-        child: Text(
-          '139',
-          style: TextStyle(
-            color: Colors.white,
-            fontSize: size * 0.34,
-            fontWeight: FontWeight.w700,
-            height: 1,
-          ),
-        ),
-      );
-    }
     return Container(
       width: size,
       height: size,

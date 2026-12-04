@@ -14,8 +14,11 @@ import '../../core/web_cookies.dart';
 import '../../state/app_state.dart';
 import '../../state/netdisk123_state.dart';
 import '../../state/uc_state.dart';
+import '../../state/aliyun_state.dart';
+import '../../state/c139_state.dart';
+import '../../state/tianyi_state.dart';
 
-enum WebLoginProvider { quark, uc, netdisk123 }
+enum WebLoginProvider { quark, uc, netdisk123, c139, aliyun, tianyi }
 
 const _desktopUa =
     'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '
@@ -44,213 +47,24 @@ class _WebLoginPageState extends State<WebLoginPage> {
   bool _done = false;
   String _lastTried = '';
 
-  /// 页面缩放（登录页是桌面版，手机上偏小）
-  double _zoom = 1.0;
-  static const double _zoomMin = 0.6;
-  static const double _zoomMax = 3.0;
-  static const double _zoomStep = 0.2;
-
-  bool get _isUc => widget.provider == WebLoginProvider.uc;
-  bool get _isPan123 => widget.provider == WebLoginProvider.netdisk123;
-
-  /// 夸克/UC 走 cookie；123 的登录态是页面里的 token
-  bool get _useCookie => !_isPan123;
-
-  String get _title => switch (widget.provider) {
-    WebLoginProvider.quark => '登录夸克网盘',
-    WebLoginProvider.uc => '登录 UC 网盘',
-    WebLoginProvider.netdisk123 => '登录 123 网盘',
-  };
-
-  String get _ua => switch (widget.provider) {
-    WebLoginProvider.quark => QuarkClient.uaPc,
-    WebLoginProvider.uc => UcClient.uaPc,
-    WebLoginProvider.netdisk123 => _desktopUa,
-  };
-
-  String get _loginUrl => switch (widget.provider) {
-    WebLoginProvider.quark => 'https://pan.quark.cn/',
-    WebLoginProvider.uc => 'https://drive.uc.cn/',
-    // 123 的账号中心登录页（登录成功后写 cookie sso-token，等价于 authorToken）
-    WebLoginProvider.netdisk123 => 'https://user.123pan.cn/centerlogin',
-  };
-
-  /// 登录态 cookie 名（夸克/UC 都是 Alibaba 系，均用 __pus）
-  String get _sessionCookie => '__pus';
-
-  List<String> get _cookieHosts => switch (widget.provider) {
-    WebLoginProvider.uc => ['https://drive.uc.cn', 'https://pc-api.uc.cn'],
-    WebLoginProvider.quark => [
-      'https://pan.quark.cn',
-      'https://drive.quark.cn',
-      'https://pc-api.quark.cn',
-    ],
-    WebLoginProvider.netdisk123 => [
-      'https://user.123pan.cn',
-      'https://www.123pan.cn',
-      'https://www.123pan.com',
-      'https://123pan.cn',
-      'https://api.123278.com',
-    ],
-  };
-
-  List<String> get _domainSuffixes => switch (widget.provider) {
-    WebLoginProvider.uc => ['uc.cn'],
-    WebLoginProvider.quark => ['quark.cn'],
-    WebLoginProvider.netdisk123 => ['123pan.cn', '123pan.com', '123278.com'],
-  };
-
-  /// 在页面里读 token：123 网盘读 `localStorage['authorToken']`
-  String get _storageScript =>
-      "(function(){try{var t='';"
-      "for(var i=0;i<localStorage.length;i++){var k=localStorage.key(i);"
-      "if(k&&k.toLowerCase()==='authortoken')t=String(localStorage.getItem(k)||'')}"
-      "return JSON.stringify({token:t})}catch(e){return '{}'}})()";
-
-  @override
-  void initState() {
-    super.initState();
-    _init();
-  }
-
-  @override
-  void dispose() {
-    _poll?.cancel();
-    // Windows：把 controller 交给 WebCookies 持有，退出登录时用它清 cookie
-    final win = _winController;
-    if (win != null) {
-      WebCookies.retain(win);
-    }
-    super.dispose();
-  }
-
-  Future<void> _init() async {
-    if (kIsWeb) {
-      _setStatus('当前平台不支持自动读取 Cookie，请返回使用「Cookie 登录」');
-      return;
-    }
-    if (Platform.isWindows) {
-      await _initWindows();
-    } else if (Platform.isAndroid) {
-      await _initAndroid();
-    } else {
-      _setStatus('当前平台不支持自动读取 Cookie，请返回使用「Cookie 登录」');
-      return;
-    }
-    _poll = Timer.periodic(const Duration(seconds: 2), (_) => _checkLogin());
-  }
-
-  Future<void> _initAndroid() async {
-    final controller = WebViewController()
-      ..setJavaScriptMode(JavaScriptMode.unrestricted);
-    // 123 的阿里云验证码会做环境指纹校验：Android 上强改桌面 Windows UA
-    // 会和 UA-CH / navigator.platform 冲突，被判异常环境（验证码登录报「无痕验证失败」）。
-    // 这里改用与设备自洽的 UA，站点会走官方 H5 登录页（同样支持验证码登录）。
-    var ua = _ua;
-    if (_isPan123) {
-      final real = await _deviceConsistentUa(controller);
-      if (real != null) ua = real;
-    }
-    controller
-      ..setUserAgent(ua)
-      // 允许双指缩放
-      ..enableZoom(true)
-      ..setNavigationDelegate(
-        NavigationDelegate(
-          onPageFinished: (_) {
-            _applyZoom();
-            _checkLogin();
-          },
-          onWebResourceError: (e) {
-            if (e.isForMainFrame ?? true) {
-              _setStatus('加载失败：${e.description}');
-            }
-          },
-        ),
-      )
-      ..loadRequest(Uri.parse(_loginUrl));
-    if (!mounted) return;
-    setState(() {
-      _androidController = controller;
-      _status = '请在页面中完成登录，成功后会自动返回';
-    });
-  }
-
-  /// 取 WebView 真实 UA 并去掉 `; wv` / `Version/4.0`（WebView 标记），
-  /// 让 UA 与设备指纹保持一致，避免被风控当成伪造环境
-  Future<String?> _deviceConsistentUa(WebViewController controller) async {
-    try {
-      final real = await controller.getUserAgent() ?? '';
-      final cleaned = real
-          .replaceAll('; wv', '')
-          .replaceAll('Version/4.0 ', '')
-          .trim();
-      return cleaned.isEmpty ? null : cleaned;
-    } catch (_) {
-      return null;
-    }
-  }
-
-  Future<void> _initWindows() async {
-    final controller = WebviewController();
-    try {
-      await controller.initialize();
-      await controller.setUserAgent(_ua);
-      await controller.setZoomFactor(_zoom);
-      await controller.loadUrl(_loginUrl);
-      // 页面跳转后 WebView2 会重置缩放，这里跟随 url 变化重新应用
-      controller.url.listen((_) {
-        Future<void>.delayed(const Duration(milliseconds: 300), _applyZoom);
-      });
-      if (!mounted) return;
-      setState(() {
-        _winController = controller;
-        _status = '请在页面中完成登录，成功后会自动返回';
-      });
-    } catch (e) {
-      _setStatus('打开登录页失败：$e');
-    }
-  }
-
-  /// 应用当前缩放到页面
-  Future<void> _applyZoom() async {
-    if (kIsWeb) return;
-    try {
-      if (Platform.isWindows) {
-        await _winController?.setZoomFactor(_zoom);
-      } else if (Platform.isAndroid) {
-        // Android WebView 没有统一 zoomFactor，用 CSS zoom 控制（Chromium 支持）
-        await _androidController?.runJavaScript(
-          "document.body.style.zoom = '${_zoom.toStringAsFixed(2)}';",
-        );
-      }
-    } catch (_) {}
-  }
-
-  void _changeZoom(double delta) {
-    final next = (_zoom + delta).clamp(_zoomMin, _zoomMax);
-    if ((next - _zoom).abs() < 0.001) return;
-    setState(() => _zoom = next);
-    _applyZoom();
-  }
-
-  void _setStatus(String msg) {
-    if (!mounted) return;
-    setState(() => _status = msg);
-  }
-
-  /// 读当前页面可用的登录凭据（JSON 字符串）；没有可用凭据时返回空串。
-  /// 123：localStorage `authorToken`，登录中心(user.123pan.cn)回退到 cookie `sso-token`
+  /// 读取当前页可用的网页登录凭据（JSON 字符串）；没有可用凭据时返回空串。
+  /// 123：localStorage authorToken / sso-token cookie；阿里云盘：localStorage token JSON。
   Future<String> _readCredential() async {
     final map = <String, dynamic>{..._decode(await _readStorage())};
     if (_isPan123) {
       if ((map['token'] ?? '').toString().isEmpty) {
-        // 登录中心只把 token 写进 cookie；www 页面才会回填 localStorage.authorToken
+        // 登录域只把 token 写入 cookie，www 页才会写 localStorage.authorToken
         final sso = _cookieValue(await _readCookieHeader(), 'sso-token');
         if (sso.isNotEmpty) map['token'] = sso;
       }
       if ((map['token'] ?? '').toString().isEmpty) return '';
       return jsonEncode(map);
+    }
+    if (_isAliyun) {
+      final token = (map['token'] ?? '').toString().trim();
+      if (token.isEmpty) return '';
+      // token 可能是 JSON 字符串，也可能是原始值；统一交给 AliyunState.login 解析。
+      return token;
     }
     return '';
   }
@@ -323,12 +137,24 @@ class _WebLoginPageState extends State<WebLoginPage> {
     return byName.entries.map((e) => '${e.key}=${e.value}').join('; ');
   }
 
+  bool _hasSessionCookie(String header) {
+    if (header.contains('$_sessionCookie=')) return true;
+    if (_isC139) {
+      return header.contains('OS_SSO_COOKIE=') ||
+          header.contains('cookie_login_user=');
+    }
+    if (_isTianyi) {
+      return header.contains('COOKIE_LOGIN_USER=');
+    }
+    return false;
+  }
+
   Future<void> _checkLogin() async {
     if (_done || _submitting) return;
     try {
       if (_useCookie) {
         final header = await _readCookieHeader();
-        if (!header.contains('$_sessionCookie=')) return;
+        if (!_hasSessionCookie(header)) return;
         if (header == _lastTried) return; // cookie 没变就不重复校验
         _lastTried = header;
         await _submit(header);
@@ -341,6 +167,15 @@ class _WebLoginPageState extends State<WebLoginPage> {
     } catch (_) {}
   }
 
+
+  Future<String?> _loginTianyi(String cookie) async {
+    try {
+      await TianyiState.I.login(cookie);
+      return null;
+    } catch (e) {
+      return e.toString();
+    }
+  }
   Future<void> _submit([String? credential]) async {
     if (_submitting || _done) return;
     setState(() => _submitting = true);
@@ -349,20 +184,34 @@ class _WebLoginPageState extends State<WebLoginPage> {
       if (_useCookie) {
         final cookie = credential ?? await _readCookieHeader();
         if (cookie.isEmpty) {
-          _setStatus('还没有读到 Cookie，请先在页面里完成登录');
+          _setStatus('还没读到 Cookie，请先在网页中完成登录');
           return;
         }
-        err = _isUc
-            ? await UcState.I.login(cookie)
-            : await AppState.I.login(cookie);
+        err = switch (widget.provider) {
+          WebLoginProvider.uc => await UcState.I.login(cookie),
+          WebLoginProvider.quark => await AppState.I.login(cookie),
+          WebLoginProvider.c139 => await C139State.I.login(cookie),
+          WebLoginProvider.tianyi => await _loginTianyi(cookie),
+          WebLoginProvider.aliyun => await AliyunState.I.login(cookie),
+          WebLoginProvider.netdisk123 => '当前 provider 不支持 Cookie 登录',
+        };
       } else {
         final raw = credential ?? await _readStorage();
-        final token = (_decode(raw)['token'] ?? '').toString();
-        if (token.isEmpty) {
-          _setStatus('还没有读到 123 网盘登录凭据，请先在页面里完成登录');
-          return;
+        if (_isAliyun) {
+          final token = raw.trim();
+          if (token.isEmpty) {
+            _setStatus('还没读到阿里云盘登录凭据，请先在网页中完成登录');
+            return;
+          }
+          err = await AliyunState.I.login(token);
+        } else {
+          final token = (_decode(raw)['token'] ?? '').toString();
+          if (token.isEmpty) {
+            _setStatus('还没读到 123 网盘登录凭据，请先在网页中完成登录');
+            return;
+          }
+          err = await Netdisk123State.I.loginByWebToken(token);
         }
-        err = await Netdisk123State.I.loginByWebToken(token);
       }
       if (err == null) {
         _done = true;

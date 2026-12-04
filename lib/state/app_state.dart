@@ -23,6 +23,10 @@ class AppState extends ChangeNotifier {
   static const _kXunleiConnections = 'xunlei_connections';
   static const _kUcConnections = 'uc_connections';
   static const _kNetdisk123Connections = 'netdisk123_connections';
+
+  static const _kC139Connections = 'c139_connections';
+  static const _kAliyunConnections = 'aliyun_connections';
+  static const _kTianyiConnections = 'tianyi_connections';
   static const _kMaxRunning = 'max_running';
   static const _kConnectionBudget = 'connection_budget';
   static const _kCloseAction = 'window_close_action';
@@ -59,6 +63,15 @@ class AppState extends ChangeNotifier {
 
   /// 123 网盘单任务最大线程数（默认 128，直链为临时 CDN 链接，多线程拉满）
   int netdisk123Connections = 128;
+
+  /// 移动云盘每个文件下载线程数
+  int c139Connections = 32;
+
+  /// 阿里云盘每个文件下载线程数
+  int aliyunConnections = 8;
+
+  /// 天翼云盘每个文件下载线程数
+  int tianyiConnections = 8;
 
   /// 全局同时运行的任务数上限（Gopeed maxRunning），超出的任务排队等待
   int maxRunning = 4;
@@ -171,6 +184,9 @@ class AppState extends ChangeNotifier {
     xunleiConnections = prefs.getInt(_kXunleiConnections) ?? 64;
     ucConnections = prefs.getInt(_kUcConnections) ?? 64;
     netdisk123Connections = prefs.getInt(_kNetdisk123Connections) ?? 128;
+    c139Connections = prefs.getInt(_kC139Connections) ?? 32;
+    aliyunConnections = prefs.getInt(_kAliyunConnections) ?? 8;
+    tianyiConnections = prefs.getInt(_kTianyiConnections) ?? 8;
     maxRunning = prefs.getInt(_kMaxRunning) ?? 4;
     connectionBudget = prefs.getInt(_kConnectionBudget) ?? 256;
     closeAction = prefs.getString(_kCloseAction) ?? 'ask_once';
@@ -254,6 +270,27 @@ class AppState extends ChangeNotifier {
     netdisk123Connections = n;
     final prefs = await SharedPreferences.getInstance();
     await prefs.setInt(_kNetdisk123Connections, n);
+    notifyListeners();
+  }
+
+  Future<void> setC139Connections(int n) async {
+    c139Connections = n;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setInt(_kC139Connections, n);
+    notifyListeners();
+  }
+
+  Future<void> setAliyunConnections(int n) async {
+    aliyunConnections = n;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setInt(_kAliyunConnections, n);
+    notifyListeners();
+  }
+
+  Future<void> setTianyiConnections(int n) async {
+    tianyiConnections = n;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setInt(_kTianyiConnections, n);
     notifyListeners();
   }
 

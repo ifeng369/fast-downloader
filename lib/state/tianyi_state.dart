@@ -1,40 +1,44 @@
 import 'dart:async';
-import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../api/tianyi_client.dart';
+import '../core/log/app_logger.dart';
 
 class TianyiState extends ChangeNotifier {
-  TianyiState._();
   static final TianyiState I = TianyiState._();
+  TianyiState._();
 
   static const _kCookie = 'tianyi_cookie';
   static const _kBrowserId = 'tianyi_browser_id';
   static const _kNickname = 'tianyi_nickname';
 
-  final FlutterSecureStorage _secureStorage = const FlutterSecureStorage();
+  static const FlutterSecureStorage _secureStorage = FlutterSecureStorage(
+    mOptions: MacOsOptions(useDataProtectionKeyChain: false),
+  );
+
   TianyiClient? _client;
   String _nickname = '';
-  Completer<void>? _initCompleter;
-  bool _initialized = false;
+
+  bool _ready = false;
+  bool _validating = false;
+  final Completer<void> _initCompleter = Completer<void>();
 
   bool get isLoggedIn => _client != null;
-  String get username => _nickname;
+  bool get validating => _validating;
+  String get username => _nickname.isNotEmpty ? _nickname : (_client?.accountLabel ?? '');
+
   TianyiClient get client {
     final c = _client;
-    if (c == null) throw TianyiException('天翼云盘未登录，请先导入 Cookie');
+    if (c == null) throw TianyiException('天翼云盘未登录，请先登录 Cookie');
     return c;
   }
 
-  Future<void> init() {
-    if (_initialized) return Future.value();
-    return _initCompleter ??= _initInternal();
-  }
-
-  Future<void> _initInternal() async {
+  Future<void> init() async {
+    if (_ready) return _initCompleter.future;
+    _ready = true;
     try {
       String? cookie = await _secureStorage.read(key: _kCookie);
       String? browserId = await _secureStorage.read(key: _kBrowserId);
@@ -46,34 +50,33 @@ class TianyiState extends ChangeNotifier {
         nickname = prefs.getString(_kNickname);
       }
       if (cookie != null && cookie.isNotEmpty) {
-        final cred = TianyiCredential(cookie: cookie, browserId: browserId ?? '', nickname: nickname ?? '');
+        final cred = TianyiCredential(
+          cookie: cookie,
+          browserId: browserId ?? '',
+          nickname: nickname ?? '',
+        );
         final client = TianyiClient(credential: cred);
         try {
           await client.validate();
           _client = client;
-          _nickname = nickname?.isNotEmpty == true ? nickname! : await client.getUserInfo();
-          await _persist(cred.copyWith(nickname: _nickname));
-        } catch (_) {
-          // keep stored credential? no - require re-login only if clearly invalid; but keep client for now
-          _client = client;
-          _nickname = nickname ?? '';
+          _nickname = nickname ?? client.accountLabel;
+        } catch (e) {
+          // keep credential but mark invalid by not setting client; user can re-login
+          AppLogger.I.w('tianyi', '恢复登录态失败: $e');
         }
       }
-      _initialized = true;
     } catch (e) {
-      debugPrint('[TianyiState] init error: $e');
-      _initialized = true;
-    } finally {
-      notifyListeners();
+      AppLogger.I.e('tianyi', '恢复登录态失败: $e');
     }
+    if (!_initCompleter.isCompleted) _initCompleter.complete();
+    notifyListeners();
   }
 
   Future<void> login(String raw) async {
-    final client = TianyiClient();
-    final cred = await client.login(raw);
+    final client = await TianyiClient.login(raw);
     _client = client;
-    _nickname = cred.nickname.isNotEmpty ? cred.nickname : '天翼云盘用户';
-    await _persist(cred.copyWith(nickname: _nickname));
+    _nickname = client.accountLabel;
+    await _persist(client.credential);
     notifyListeners();
   }
 
@@ -99,12 +102,4 @@ class TianyiState extends ChangeNotifier {
     await prefs.setString(_kBrowserId, cred.browserId);
     await prefs.setString(_kNickname, cred.nickname);
   }
-}
-
-extension on TianyiCredential {
-  TianyiCredential copyWith({String? nickname}) => TianyiCredential(
-        cookie: cookie,
-        browserId: browserId,
-        nickname: nickname ?? this.nickname,
-      );
 }

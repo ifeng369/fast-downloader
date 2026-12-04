@@ -162,6 +162,22 @@ class MePage extends StatelessWidget {
                 summary: '单任务最大 ${app.netdisk123Connections} 线程',
                 icon: Icons.cloud_upload_rounded,
                 onClick: () => _editNetdisk123Connections(context, app)),
+
+            MiuixBasicComponent(
+                title: '移动云盘线程',
+                summary: '每个文件 ${app.c139Connections} 线程',
+                trailing: const MiuixIcon(MiuixIcons.chevronForward),
+                onClick: () => _editC139Connections(context, app)),
+            MiuixBasicComponent(
+                title: '阿里云盘线程',
+                summary: '每个文件 ${app.aliyunConnections} 线程',
+                trailing: const MiuixIcon(MiuixIcons.chevronForward),
+                onClick: () => _editAliyunConnections(context, app)),
+            MiuixBasicComponent(
+                title: '天翼云盘线程',
+                summary: '每个文件 ${app.tianyiConnections} 线程',
+                trailing: const MiuixIcon(MiuixIcons.chevronForward),
+                onClick: () => _editTianyiConnections(context, app)),
             const MiuixHorizontalDivider(),
             arrowPref(
                 title: 'UC 下载线程',
@@ -398,6 +414,42 @@ class MePage extends StatelessWidget {
     );
   }
 
+
+  void _editC139Connections(BuildContext context, AppState app) {
+    _pickFromList(
+      context,
+      app: app,
+      title: '移动云盘线程',
+      values: const [1, 4, 8, 16, 32, 64],
+      current: app.c139Connections,
+      label: (n) => '$n 线程',
+      onPick: (n) => app.setC139Connections(n),
+    );
+  }
+
+  void _editAliyunConnections(BuildContext context, AppState app) {
+    _pickFromList(
+      context,
+      app: app,
+      title: '阿里云盘线程',
+      values: const [1, 4, 8, 16, 32],
+      current: app.aliyunConnections,
+      label: (n) => '$n 线程',
+      onPick: (n) => app.setAliyunConnections(n),
+    );
+  }
+
+  void _editTianyiConnections(BuildContext context, AppState app) {
+    _pickFromList(
+      context,
+      app: app,
+      title: '天翼云盘线程',
+      values: const [1, 4, 8, 16, 32],
+      current: app.tianyiConnections,
+      label: (n) => '$n 线程',
+      onPick: (n) => app.setTianyiConnections(n),
+    );
+  }
   void _editUcConnections(BuildContext context, AppState app) {
     // 登录态单连接约 500KB/s，64 线程已能拉满多数家宽；游客 100KB/s 时可调到 128/256
     final options = [16, 32, 64, 128, 256];

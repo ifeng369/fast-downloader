@@ -304,7 +304,7 @@ class _AliyunDrivePageState extends State<AliyunDrivePage>
         fileName: file.name,
         cookie: '',
         path: base,
-        maxConnections: 8,
+        maxConnections: AppState.I.aliyunConnections,
         referer: AliyunClient.driveReferer,
         userAgent: AliyunClient.pcUa,
       );
@@ -367,7 +367,7 @@ class _AliyunDrivePageState extends State<AliyunDrivePage>
             fileName: f.name,
             cookie: '',
             path: path,
-            maxConnections: 8,
+            maxConnections: AppState.I.aliyunConnections,
             batchTotal: items.length,
             referer: AliyunClient.driveReferer,
             userAgent: AliyunClient.pcUa,

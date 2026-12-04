@@ -1,10 +1,14 @@
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_miuix/miuix.dart';
 
 import '../../state/c139_state.dart';
 import '../../widgets/miuix_common.dart';
+import 'web_login_page.dart';
 
-/// 移动云盘（139）登录页：粘贴网页 Cookie。
+/// 移动云盘登录页：网页登录（默认）+ Cookie 登录。
 class C139LoginPage extends StatefulWidget {
   const C139LoginPage({super.key});
 
@@ -13,15 +17,8 @@ class C139LoginPage extends StatefulWidget {
 }
 
 class _C139LoginPageState extends State<C139LoginPage> {
-  final _controller = TextEditingController();
-  bool _submitting = false;
-  String? _error;
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
+  /// 默认选中“网页登录”（第 2 个 Tab）。
+  int _tabIndex = 1;
 
   @override
   Widget build(BuildContext context) {
@@ -39,55 +36,103 @@ class _C139LoginPageState extends State<C139LoginPage> {
       ),
       content: (padding) => Padding(
         padding: padding,
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              MiuixText(
-                '1. 在电脑浏览器打开 yun.139.com 并登录\n'
-                '2. 按 F12 → Application → Cookies，复制 yun.139.com 下的全部 Cookie\n'
-                '3. 粘贴到下方，至少需要包含 authorization 字段',
-                color: colors.onSurfaceSecondary,
-                fontSize: 12,
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 8),
+              child: MiuixTabRow(
+                tabs: const ['Cookie 登录', '网页登录'],
+                selectedTabIndex: _tabIndex,
+                onTabSelected: (i) => setState(() => _tabIndex = i),
               ),
-              const SizedBox(height: 14),
-              SizedBox(
-                height: 220,
-                child: MiuixLabelField(
-                  controller: _controller,
-                  maxLines: null,
-                  minLines: 8,
-                  label: '粘贴 Cookie，形如 authorization=Basic xxx; ...',
-                ),
+            ),
+            Expanded(
+              child: IndexedStack(
+                index: _tabIndex,
+                children: const [
+                  _CookieLoginView(),
+                  _WebLoginEntry(),
+                ],
               ),
-              if (_error != null) ...[
-                const SizedBox(height: 12),
-                MiuixText(_error!, color: Colors.redAccent, fontSize: 12),
-              ],
-              const SizedBox(height: 16),
-              MiuixButton(
-                onPressed: _submitting ? null : _submit,
-                colors: MiuixButtonColors(
-                  color: colors.primary,
-                  disabledColor: colors.primary,
-                  contentColor: Colors.white,
-                  disabledContentColor: Colors.white,
-                ),
-                child: MiuixLoadingSwitcher(
-                  loading: _submitting,
-                  child: MiuixText('登录', color: Colors.white, fontSize: 15),
-                ),
-              ),
-            ],
-          ),
+            ),
+          ],
         ),
+      ),
+    );
+  }
+}
+
+class _CookieLoginView extends StatefulWidget {
+  const _CookieLoginView();
+
+  @override
+  State<_CookieLoginView> createState() => _CookieLoginViewState();
+}
+
+class _CookieLoginViewState extends State<_CookieLoginView> {
+  final _controller = TextEditingController();
+  bool _submitting = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = MiuixTheme.of(context).colors;
+    return Padding(
+      padding: const EdgeInsets.all(24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          MiuixText(
+            '从浏览器登录 yun.139.com 后，按 F12 在 Application / Cookies '
+            '复制全部 Cookie 粘贴到这里（网页登录失败时的备用方式）。',
+            color: colors.onSurfaceSecondary,
+            fontSize: 12,
+          ),
+          const SizedBox(height: 14),
+          Expanded(
+            child: MiuixLabelField(
+              controller: _controller,
+              maxLines: null,
+              minLines: 6,
+              label: '粘贴 Cookie，例如 authorization=xxx; ...',
+            ),
+          ),
+          if (_error != null) ...[
+            const SizedBox(height: 12),
+            MiuixText(
+              _error!,
+              color: Colors.redAccent,
+              fontSize: 12,
+            ),
+          ],
+          const SizedBox(height: 16),
+          MiuixButton(
+            onPressed: _submitting ? null : _submit,
+            colors: MiuixButtonColors(
+              color: colors.primary,
+              disabledColor: colors.primary,
+              contentColor: Colors.white,
+              disabledContentColor: Colors.white,
+            ),
+            child: MiuixLoadingSwitcher(
+              loading: _submitting,
+              child: MiuixText('登录', color: Colors.white, fontSize: 15),
+            ),
+          ),
+        ],
       ),
     );
   }
 
   Future<void> _submit() async {
-    if (_controller.text.trim().isEmpty) {
+    final raw = _controller.text;
+    if (raw.trim().isEmpty) {
       setState(() => _error = '请先粘贴 Cookie');
       return;
     }
@@ -96,7 +141,7 @@ class _C139LoginPageState extends State<C139LoginPage> {
       _error = null;
     });
     try {
-      final err = await C139State.I.login(_controller.text);
+      final err = await C139State.I.login(raw);
       if (!mounted) return;
       if (err == null) {
         Navigator.of(context).pop(true);
@@ -109,5 +154,56 @@ class _C139LoginPageState extends State<C139LoginPage> {
     } finally {
       if (mounted) setState(() => _submitting = false);
     }
+  }
+}
+
+/// 打开网页登录入口：在应用内打开移动云盘网页登录页，登录后自动提取 Cookie。
+class _WebLoginEntry extends StatelessWidget {
+  const _WebLoginEntry();
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = MiuixTheme.of(context).colors;
+    final supported = !kIsWeb && (Platform.isAndroid || Platform.isWindows);
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            MiuixText(
+              supported
+                  ? '在应用内打开移动云盘网页登录页，登录成功后会自动提取 Cookie。\n'
+                      '相比手动粘贴更方便，退出账号也不会影响应用内的登录态。'
+                  : '当前平台不支持自动提取 Cookie，请使用“Cookie 登录”。',
+              color: colors.onSurfaceSecondary,
+              fontSize: 12,
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 18),
+            if (supported)
+              MiuixButton(
+                onPressed: () async {
+                  final ok = await Navigator.of(context).push<bool>(
+                    MaterialPageRoute(
+                        builder: (_) =>
+                            const WebLoginPage(provider: WebLoginProvider.c139)),
+                  );
+                  if (ok == true && context.mounted) {
+                    Navigator.of(context).pop(true);
+                  }
+                },
+                colors: MiuixButtonColors(
+                  color: colors.primary,
+                  disabledColor: colors.primary,
+                  contentColor: Colors.white,
+                  disabledContentColor: Colors.white,
+                ),
+                child: MiuixText('打开网页登录', color: Colors.white, fontSize: 15),
+              ),
+          ],
+        ),
+      ),
+    );
   }
 }
