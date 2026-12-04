@@ -15,6 +15,7 @@ import '../../theme/app_theme.dart';
 import '../../utils/link_utils.dart';
 import '../../widgets/file_list_anim.dart';
 import '../../widgets/miuix_common.dart';
+import '../../widgets/page_title_sliver.dart';
 import '../drive/netdisk123_accounts_page.dart';
 import '../drive/xunlei_drive_page.dart';
 import 'netdisk123_share_page.dart';
@@ -350,32 +351,32 @@ class _ParsePageState extends State<ParsePage> {
     final now = DateTime.now();
     const months = ['一月', '二月', '三月', '四月', '五月', '六月', '七月', '八月', '九月', '十月', '十一月', '十二月'];
     return SafeArea(
-      top: false,
+      top: true,
       child: MiuixContentColor(
         color: colors.onSurfaceContainer,
         child: CustomScrollView(
           slivers: <Widget>[
-            SliverAppBar.large(
-              pinned: false,
-              title: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: <Widget>[
-                  const Text('解析'),
-                  const SizedBox(width: 8),
-                  IconButton(
-                    onPressed: () => _showHistory(),
-                    icon: const Icon(Icons.history_rounded),
-                  ),
-                ],
-              ),
-              backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-                   foregroundColor: colors.onSurfaceContainer,
-                   surfaceTintColor: Colors.transparent,
-                   scrolledUnderElevation: 0,
+            PageTitleSliver(
+              title: MiuixText('解析',
+                  color: colors.onSurfaceContainer,
+                  fontSize: 30,
+                  fontWeight: FontWeight.w400),
+              trailing: <Widget>[
+                const SizedBox(width: 8),
+                IconButton(
+                  onPressed: () => _showHistory(),
+                  icon: const Icon(Icons.history_rounded),
+                  iconSize: 22,
+                  visualDensity: VisualDensity.compact,
+                  constraints: const BoxConstraints.tightFor(
+                      width: 36, height: 36),
+                  padding: EdgeInsets.zero,
+                ),
+              ],
             ),
             SliverToBoxAdapter(
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(20, 8, 20, 4),
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 4),
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
@@ -452,12 +453,14 @@ class _ParsePageState extends State<ParsePage> {
             maxLines: 3,
             minLines: 2,
             label: '粘贴夸克分享链接或包含链接的文本',
+            labelFontWeight: FontWeight.w400,
           ),
           const SizedBox(height: 10),
           MiuixLabelField(
             controller: _pwdController,
             label: '提取码（自动识别，可手动修改）',
             singleLine: true,
+            labelFontWeight: FontWeight.w400,
           ),
           if (_btMode) ...[
             const SizedBox(height: 10),
@@ -466,6 +469,7 @@ class _ParsePageState extends State<ParsePage> {
               maxLines: 2,
               minLines: 1,
               label: '磁力链接或种子文件地址（magnet: 开头）',
+              labelFontWeight: FontWeight.w400,
             ),
           ],
           const SizedBox(height: 16),

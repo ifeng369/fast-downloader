@@ -18,6 +18,7 @@ import '../../widgets/empty_view.dart';
 import '../../widgets/file_icon.dart';
 import '../../widgets/file_list_anim.dart';
 import '../../widgets/miuix_common.dart';
+import '../../widgets/page_title_sliver.dart';
 
 class DownloadsPage extends StatefulWidget {
   const DownloadsPage({super.key});
@@ -69,41 +70,49 @@ class _DownloadsPageState extends State<DownloadsPage>
         final colors = MiuixTheme.of(context).colors;
 
         return SafeArea(
-          top: false,
+          top: true,
           child: MiuixContentColor(
             color: colors.onSurfaceContainer,
             child: CustomScrollView(
               slivers: <Widget>[
-                SliverAppBar.large(
-                  pinned: false,
-                  title: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: <Widget>[
-                      Text(_selectMode ? '批量操作' : '下载管理'),
-                      if (!_selectMode) ...<Widget>[
-                        const SizedBox(width: 8),
-                        TextButton(
-                          onPressed: () async {
-                            final dm = DownloadManager.I;
-                            await dm.pauseAllActive();
-                            _toast('已全部暂停');
-                          },
-                          child: const Text('全部暂停'),
-                        ),
-                        TextButton(
-                          onPressed: () => _clearCompleted(),
-                          child: const Text('清除已完成'),
-                        ),
-                      ],
-                    ],
-                  ),
-                  backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-                   foregroundColor: colors.onSurfaceContainer,
-                   surfaceTintColor: Colors.transparent,
-                   scrolledUnderElevation: 0,
-                  actions: <Widget>[
-                    if (_selectMode) ...[
+                PageTitleSliver(
+                  title: MiuixText(_selectMode ? '批量操作' : '下载管理',
+                      color: colors.onSurfaceContainer,
+                      fontSize: 30,
+                      fontWeight: FontWeight.w400),
+                  trailing: <Widget>[
+                    if (!_selectMode) ...<Widget>[
+                      const SizedBox(width: 4),
                       TextButton(
+                        style: TextButton.styleFrom(
+                          minimumSize: const Size(0, 32),
+                          padding: const EdgeInsets.symmetric(horizontal: 8),
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        ),
+                        onPressed: () async {
+                          final dm = DownloadManager.I;
+                          await dm.pauseAllActive();
+                          _toast('已全部暂停');
+                        },
+                        child: const Text('全部暂停'),
+                      ),
+                      TextButton(
+                        style: TextButton.styleFrom(
+                          minimumSize: const Size(0, 32),
+                          padding: const EdgeInsets.symmetric(horizontal: 8),
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        ),
+                        onPressed: () => _clearCompleted(),
+                        child: const Text('清除已完成'),
+                      ),
+                    ] else ...<Widget>[
+                      const SizedBox(width: 4),
+                      TextButton(
+                        style: TextButton.styleFrom(
+                          minimumSize: const Size(0, 32),
+                          padding: const EdgeInsets.symmetric(horizontal: 8),
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        ),
                         onPressed: () => setState(() {
                           final allIds = filtered.map((t) => t.id).toSet();
                           if (_selected.length == allIds.length &&
@@ -120,19 +129,29 @@ class _DownloadsPageState extends State<DownloadsPage>
                       IconButton(
                         onPressed: _exitSelectMode,
                         icon: const Icon(Icons.close_rounded),
+                        iconSize: 20,
+                        visualDensity: VisualDensity.compact,
+                        constraints:
+                            const BoxConstraints.tightFor(width: 32, height: 32),
+                        padding: EdgeInsets.zero,
                       ),
-                    ] else ...[
-                      if (dm.hasEngineError)
-                        IconButton(
-                          onPressed: _retryEngine,
-                          icon: const Icon(Icons.error_outline, color: AppColors.red),
-                        ),
                     ],
+                    if (!_selectMode && dm.hasEngineError)
+                      IconButton(
+                        onPressed: _retryEngine,
+                        icon: const Icon(Icons.error_outline,
+                            color: AppColors.red),
+                        iconSize: 20,
+                        visualDensity: VisualDensity.compact,
+                        constraints:
+                            const BoxConstraints.tightFor(width: 32, height: 32),
+                        padding: EdgeInsets.zero,
+                      ),
                   ],
                 ),
                 SliverToBoxAdapter(
                   child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
                     child: Row(
                       children: [
                         _buildFilterChip(0, '全部', all.length),
@@ -163,12 +182,15 @@ class _DownloadsPageState extends State<DownloadsPage>
                     ),
                   )
                 else
-                  SliverList.separated(
-                    itemCount: filtered.length,
-                    separatorBuilder: (_, _) => const SizedBox(height: 10),
-                    itemBuilder: (_, i) => StaggeredFileItem(
-                      index: i,
-                      child: _buildTaskCard(filtered[i]),
+                  SliverPadding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    sliver: SliverList.separated(
+                      itemCount: filtered.length,
+                      separatorBuilder: (_, _) => const SizedBox(height: 10),
+                      itemBuilder: (_, i) => StaggeredFileItem(
+                        index: i,
+                        child: _buildTaskCard(filtered[i]),
+                      ),
                     ),
                   ),
                 if (_selectMode)
@@ -431,6 +453,12 @@ class _DownloadsPageState extends State<DownloadsPage>
     final colors = MiuixTheme.of(context).colors;
 
     final card = MiuixCard(
+      colors: MiuixCardColors(
+        color: Theme.of(context).brightness == Brightness.light
+            ? Colors.white
+            : colors.surfaceContainer,
+        contentColor: colors.onSurfaceContainer,
+      ),
       // 非多选态不挂 onPressed：否则卡片的 Tap 手势会在手势竞技场里先赢，
       // 外层 GestureDetector 的 onDoubleTap 永远收不到事件（表现为双击没反应）
       onPressed: _selectMode ? () => _toggleSelect(task) : null,

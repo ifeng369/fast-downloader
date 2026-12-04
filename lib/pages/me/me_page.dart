@@ -16,6 +16,7 @@ import '../../theme/app_theme.dart';
 import '../../utils/app_logger.dart';
 import '../../widgets/miuix_common.dart';
 import '../../widgets/netdisk_logo.dart';
+import '../../widgets/page_title_sliver.dart';
 import '../../widgets/storage_capacity.dart';
 import '../uploads/uploads_page.dart';
 
@@ -31,19 +32,17 @@ class MePage extends StatelessWidget {
         final app = AppState.I;
         final colors = MiuixTheme.of(context).colors;
         return SafeArea(
-          top: false,
+          top: true,
           child: CustomScrollView(
             slivers: <Widget>[
-              SliverAppBar.large(
-                pinned: false,
-                title: const Text('我的'),
-                backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-                   foregroundColor: colors.onSurfaceContainer,
-                   surfaceTintColor: Colors.transparent,
-                   scrolledUnderElevation: 0,
+              PageTitleSliver(
+                title: MiuixText('我的',
+                    color: colors.onSurfaceContainer,
+                    fontSize: 30,
+                    fontWeight: FontWeight.w400),
               ),
               SliverPadding(
-                padding: const EdgeInsets.fromLTRB(16, 16, 16, 48),
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 48),
                 sliver: SliverList(
                   delegate: SliverChildListDelegate(<Widget>[
                     _buildAccountCard(context, app),
@@ -207,25 +206,53 @@ class MePage extends StatelessWidget {
     }
   }
 
+  Widget _buildSettingsRow(
+    BuildContext context, {
+    required String title,
+    required String summary,
+    required IconData icon,
+    VoidCallback? onClick,
+    bool enabled = true,
+  }) {
+    final theme = MiuixTheme.of(context);
+    final colors = theme.colors;
+    return MiuixBasicComponent(
+      startAction: MiuixIcon(icon: icon, size: 22, tint: colors.primary),
+      endActions: <Widget>[
+        Icon(Icons.chevron_right_rounded,
+            size: 20, color: colors.onSurfaceVariantActions),
+      ],
+      insideMargin: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      onClick: onClick,
+      enabled: enabled,
+      content: <Widget>[
+        MiuixText(title,
+            fontSize: theme.textStyles.headline1.fontSize,
+            fontWeight: FontWeight.w400,
+            color: colors.onBackground),
+        MiuixText(summary,
+            fontSize: theme.textStyles.body2.fontSize,
+            color: colors.onSurfaceVariantSummary),
+      ],
+    );
+  }
+
   Widget _buildSettingsCard(BuildContext context, AppState app) {
     final isIOS = !kIsWeb && Platform.isIOS;
-    Widget leading(IconData icon) => MiuixIcon(
-        icon: icon,
-        size: 22,
-        tint: MiuixTheme.of(context).colors.primary);
     Widget arrowPref({
       required String title,
       required String summary,
       required IconData icon,
-      required VoidCallback onClick,
+      VoidCallback? onClick,
+      bool enabled = true,
     }) =>
-        MiuixArrowPreference(
+        _buildSettingsRow(
+          context,
           title: title,
           summary: summary,
-          startAction: leading(icon),
-          insideMargin:
-              const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          icon: icon,
           onClick: onClick,
+          enabled: enabled,
         );
     return MiuixCard(
       child: Column(
@@ -335,12 +362,10 @@ class MePage extends StatelessWidget {
           const MiuixHorizontalDivider(),
           ValueListenableBuilder<bool>(
             valueListenable: UpdateChecker.checking,
-            builder: (context, busy, _) => MiuixArrowPreference(
+            builder: (context, busy, _) => arrowPref(
               title: '检查更新',
               summary: busy ? '正在检查…' : '检查 GitHub Release 是否有新版本',
-              startAction: leading(Icons.system_update_rounded),
-              insideMargin:
-                  const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              icon: Icons.system_update_rounded,
               enabled: !busy,
               onClick: busy
                   ? null
@@ -420,12 +445,25 @@ class MePage extends StatelessWidget {
   }
 
   Widget _buildAboutCard(BuildContext context) {
-    Widget leading(IconData icon) => MiuixIcon(icon: icon, size: 22, tint: MiuixTheme.of(context).colors.primary);
     return MiuixCard(
       child: Column(mainAxisSize: MainAxisSize.min, children: [
-          MiuixArrowPreference(title: '日志', summary: '查看/复制运行日志，排查下载问题', startAction: leading(Icons.bug_report_rounded), insideMargin: const EdgeInsets.symmetric(horizontal: 16, vertical: 12), onClick: () => _showLog(context)),
+          _buildSettingsRow(
+            context,
+            title: '日志',
+            summary: '查看/复制运行日志，排查下载问题',
+            icon: Icons.bug_report_rounded,
+            onClick: () => _showLog(context),
+          ),
           const MiuixHorizontalDivider(),
-          MiuixArrowPreference(title: '关于', summary: !kIsWeb && Platform.isIOS ? 'fast-downloader v${UpdateChecker.currentVersion}  ·  iOS 原生后台下载器' : 'fast-downloader v${UpdateChecker.currentVersion}  ·  基于 Gopeed 下载引擎', startAction: leading(Icons.info_outline_rounded), insideMargin: const EdgeInsets.symmetric(horizontal: 16, vertical: 12), onClick: () => _showAbout(context)),
+          _buildSettingsRow(
+            context,
+            title: '关于',
+            summary: !kIsWeb && Platform.isIOS
+                ? 'fast-downloader v${UpdateChecker.currentVersion}  ·  iOS 原生后台下载器'
+                : 'fast-downloader v${UpdateChecker.currentVersion}  ·  基于 Gopeed 下载引擎',
+            icon: Icons.info_outline_rounded,
+            onClick: () => _showAbout(context),
+          ),
         ]),
     );
   }

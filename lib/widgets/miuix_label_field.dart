@@ -25,6 +25,7 @@ class MiuixLabelField extends StatefulWidget {
     this.trailingIcon,
     this.textStyle,
     this.insideMargin,
+    this.labelFontWeight,
   });
 
   final TextEditingController controller;
@@ -43,18 +44,24 @@ class MiuixLabelField extends StatefulWidget {
   final TextStyle? textStyle;
   final EdgeInsets? insideMargin;
 
+  /// 占位提示文字的字重；为 null 时沿用 flutter_miuix 默认样式。
+  final FontWeight? labelFontWeight;
+
   @override
   State<MiuixLabelField> createState() => _MiuixLabelFieldState();
 }
 
 class _MiuixLabelFieldState extends State<MiuixLabelField> {
   bool _empty = true;
+  bool _focused = false;
+  final FocusNode _focusNode = FocusNode();
 
   @override
   void initState() {
     super.initState();
     _empty = widget.controller.text.isEmpty;
     widget.controller.addListener(_onText);
+    _focusNode.addListener(_onFocus);
   }
 
   @override
@@ -70,6 +77,8 @@ class _MiuixLabelFieldState extends State<MiuixLabelField> {
   @override
   void dispose() {
     widget.controller.removeListener(_onText);
+    _focusNode.removeListener(_onFocus);
+    _focusNode.dispose();
     super.dispose();
   }
 
@@ -78,12 +87,24 @@ class _MiuixLabelFieldState extends State<MiuixLabelField> {
     if (empty != _empty) setState(() => _empty = empty);
   }
 
+  void _onFocus() {
+    if (_focused != _focusNode.hasFocus) {
+      setState(() => _focused = _focusNode.hasFocus);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    return MiuixTextField(
+    final insideMargin =
+        widget.insideMargin ?? MiuixTextFieldDefaults.insideMargin;
+    final useCustomHint =
+        widget.labelFontWeight != null && widget.leadingIcon == null;
+
+    final field = MiuixTextField(
       controller: widget.controller,
-      label: _empty ? widget.label : '',
-      useLabelAsPlaceholder: true,
+      focusNode: _focusNode,
+      label: useCustomHint ? '' : (_empty ? widget.label : ''),
+      useLabelAsPlaceholder: !useCustomHint,
       singleLine: widget.singleLine,
       maxLines: widget.maxLines,
       minLines: widget.minLines,
@@ -96,7 +117,34 @@ class _MiuixLabelFieldState extends State<MiuixLabelField> {
       leadingIcon: widget.leadingIcon,
       trailingIcon: widget.trailingIcon,
       textStyle: widget.textStyle,
-      insideMargin: widget.insideMargin ?? MiuixTextFieldDefaults.insideMargin,
+      insideMargin: insideMargin,
+    );
+
+    if (!useCustomHint) return field;
+
+    final colors = MiuixTheme.of(context).colors;
+    return Stack(
+      children: <Widget>[
+        field,
+        if (_empty && !_focused)
+          Positioned(
+            left: insideMargin.left,
+            top: insideMargin.top,
+            right: insideMargin.right,
+            child: IgnorePointer(
+              child: Text(
+                widget.label,
+                maxLines: widget.singleLine ? 1 : null,
+                overflow: widget.singleLine ? TextOverflow.ellipsis : null,
+                style: TextStyle(
+                  fontSize: MiuixTextFieldDefaults.labelFontSizeNormal,
+                  color: colors.onSecondaryContainer,
+                  fontWeight: widget.labelFontWeight,
+                ),
+              ),
+            ),
+          ),
+      ],
     );
   }
 }

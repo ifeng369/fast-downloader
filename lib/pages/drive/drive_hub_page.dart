@@ -8,6 +8,7 @@ import '../../state/xunlei_state.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/miuix_common.dart';
 import '../../widgets/netdisk_logo.dart';
+import '../../widgets/page_title_sliver.dart';
 import '../../widgets/storage_capacity.dart';
 import '../login/login_page.dart';
 import '../login/netdisk123_login_page.dart';
@@ -29,19 +30,17 @@ class DriveHubPage extends StatelessWidget {
       builder: (context, _) {
         final colors = MiuixTheme.of(context).colors;
         return SafeArea(
-          top: false,
+          top: true,
           child: CustomScrollView(
             slivers: <Widget>[
-              SliverAppBar.large(
-                pinned: false,
-                title: const Text('网盘'),
-                backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-                   foregroundColor: colors.onSurfaceContainer,
-                   surfaceTintColor: Colors.transparent,
-                   scrolledUnderElevation: 0,
+              PageTitleSliver(
+                title: MiuixText('网盘',
+                    color: colors.onSurfaceContainer,
+                    fontSize: 30,
+                    fontWeight: FontWeight.w400),
               ),
               SliverPadding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
                 sliver: SliverList(
                   delegate: SliverChildListDelegate(<Widget>[
                     _buildQuarkCard(context),
