@@ -465,7 +465,12 @@ class _DownloadsPageState extends State<DownloadsPage>
           children: [
             Row(
               children: [
-                FileIcon(isDir: false, name: task.name, size: 36),
+                FileIcon(
+                  isDir: false,
+                  name: task.name,
+                  size: 36,
+                  showBackground: false,
+                ),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Column(

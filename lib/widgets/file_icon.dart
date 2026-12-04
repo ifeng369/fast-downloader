@@ -8,17 +8,30 @@ class FileIcon extends StatelessWidget {
   final String name;
   final double size;
 
+  /// 是否绘制浅色圆角底板。关闭后只显示图标本身。
+  final bool showBackground;
+
   const FileIcon({
     super.key,
     required this.isDir,
     required this.name,
     this.size = 40,
+    this.showBackground = true,
   });
 
   @override
   Widget build(BuildContext context) {
     final icon = _icon();
     final color = isDir ? AppColors.accent : _color();
+    if (!showBackground) {
+      return SizedBox(
+        width: size,
+        height: size,
+        child: Center(
+          child: MiuixIcon(icon: icon, tint: color, size: size * 0.72),
+        ),
+      );
+    }
     return Container(
       width: size,
       height: size,
