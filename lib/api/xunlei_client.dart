@@ -596,8 +596,11 @@ class XunleiClient {
         '${token.isEmpty ? '' : 'x-oss-security-token:$token\n'}$resource';
     final signature = base64Encode(
         Hmac(sha1, utf8.encode(secret)).convert(utf8.encode(signed)).bytes);
+    final address = query.isEmpty
+        ? url
+        : Uri.parse(url).replace(queryParameters: query).toString();
     return _dio.request<dynamic>(
-      url,
+      address,
       data: body,
       options: Options(
         method: method,
@@ -663,7 +666,8 @@ class XunleiClient {
       }
       return;
     }
-    final init = await req('POST', '$uri?uploads');
+    final init = await req('POST', uri.toString(),
+        query: const {'uploads': ''});
     if (init.statusCode != 200) {
       throw XunleiException(init.statusCode ?? -1, '创建分片上传任务失败');
     }
@@ -682,8 +686,10 @@ class XunleiClient {
         final len = math.min(partSize, size - start);
         final bytes = await raf.read(len);
         final r = await req(
-            'PUT', '$uri?partNumber=${i + 1}&uploadId=$uploadId',
-            body: bytes, type: 'application/octet-stream');
+            'PUT', uri.toString(),
+            query: {'partNumber': '${i + 1}', 'uploadId': uploadId},
+            body: bytes,
+            type: 'application/octet-stream');
         if (r.statusCode != 200) {
           throw XunleiException(r.statusCode ?? -1, '上传分片 ${i + 1} 失败');
         }
@@ -697,7 +703,8 @@ class XunleiClient {
     final xml = '<CompleteMultipartUpload>'
         '${[for (var i = 0; i < etags.length; i++) '<Part><PartNumber>${i + 1}</PartNumber><ETag>${etags[i]}</ETag></Part>'].join()}'
         '</CompleteMultipartUpload>';
-    final done = await req('POST', '$uri?uploadId=$uploadId', body: xml);
+    final done = await req('POST', uri.toString(),
+        query: {'uploadId': uploadId}, body: xml);
     if (done.statusCode != 200 || done.data.toString().contains('<Error>')) {
       throw XunleiException(done.statusCode ?? -1, '合并上传分片失败');
     }
