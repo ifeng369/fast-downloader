@@ -265,23 +265,6 @@ class _UcDrivePageState extends State<UcDrivePage>
     });
   }
 
-
-  bool _handleBack() {
-    if (_selectMode) {
-      _exitSelectMode();
-      return true;
-    }
-    if (_crumbs.length > 1) {
-      setState(() {
-        _crumbs.removeLast();
-        _parentFid = _crumbs.last.$1;
-        _currentName = _crumbs.last.$2;
-      });
-      _load();
-      return true;
-    }
-    return false;
-  }
   void _exitSelectMode() {
     setState(() {
       _selectMode = false;
@@ -499,6 +482,23 @@ class _UcDrivePageState extends State<UcDrivePage>
 
   // ---------------- UI ----------------
 
+  bool _handleBack() {
+    if (_selectMode) {
+      _exitSelectMode();
+      return true;
+    }
+    if (_crumbs.length <= 1) return false;
+    final prev = _crumbs[_crumbs.length - 2];
+    setState(() {
+      _crumbs.removeLast();
+      _parentFid = prev.$1;
+      _currentName = prev.$2;
+      _error = null;
+    });
+    _load();
+    return true;
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = MiuixTheme.of(context).colors;
@@ -513,7 +513,10 @@ class _UcDrivePageState extends State<UcDrivePage>
       topBar: MiuixTopAppBar(
         title: _selectMode ? '已选 ${_selected.length} 项' : 'UC 网盘',
         navigationIcon: MiuixIconButton(
-          onPressed: () => Navigator.of(context).maybePop(),
+          onPressed: () {
+            if (_handleBack()) return;
+            Navigator.of(context).pop();
+          },
           child: MiuixIcon(
               icon: Icons.arrow_back_ios_new_rounded,
               tint: colors.onSurfaceContainer,
@@ -558,6 +561,7 @@ class _UcDrivePageState extends State<UcDrivePage>
             if (_selectMode) _buildSelectBar(),
           ],
         ),
+      ),
       ),
     );
   }
@@ -880,6 +884,6 @@ class _UcDrivePageState extends State<UcDrivePage>
 
   void _toast(String msg) {
     if (!mounted) return;
-    MiuixToast.show(msg));
+    MiuixToast.show(msg);
   }
 }

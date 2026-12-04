@@ -46,6 +46,10 @@ class _XunleiDrivePageState extends State<XunleiDrivePage>
   late String _space;
   late String _currentName;
   final List<(String, String, String)> _crumbs = [];
+
+  bool get _isRoot => _parentId == XunleiClient.rootParentId && _crumbs.length <= 1;
+  bool get _canUpload => !_isRoot && _space == XunleiClient.rootSpace;
+  bool get _canManageFiles => !_isRoot && _space == XunleiClient.rootSpace;
   bool _loading = false;
   String? _error;
 
@@ -485,23 +489,25 @@ class _XunleiDrivePageState extends State<XunleiDrivePage>
     return added;
   }
 
-  bool get _isRoot => _parentId == XunleiClient.rootParentId && _crumbs.length <= 1;
-  bool get _canUpload => !_isRoot && _space == XunleiClient.rootSpace;
-  bool get _canManageFiles => !_isRoot && _space == XunleiClient.rootSpace;
+  // ---------------- UI ----------------
 
   bool _handleBack() {
     if (_selectMode) {
       _exitSelectMode();
       return true;
     }
-    if (_crumbs.length > 1) {
-      _toBreadcrumb(_crumbs.length - 2);
-      return true;
-    }
-    return false;
+    if (_crumbs.length <= 1) return false;
+    final prev = _crumbs[_crumbs.length - 2];
+    setState(() {
+      _crumbs.removeLast();
+      _parentId = prev.$1;
+      _space = prev.$2;
+      _currentName = prev.$3;
+      _error = null;
+    });
+    _load();
+    return true;
   }
-
-  // ---------------- UI ----------------
 
   @override
   Widget build(BuildContext context) {
@@ -519,7 +525,7 @@ class _XunleiDrivePageState extends State<XunleiDrivePage>
         navigationIcon: MiuixIconButton(
           onPressed: () {
             if (_handleBack()) return;
-            Navigator.of(context).maybePop();
+            Navigator.of(context).pop();
           },
           child: MiuixIcon(
               icon: Icons.arrow_back_ios_new_rounded,
@@ -538,12 +544,11 @@ class _XunleiDrivePageState extends State<XunleiDrivePage>
                   child: MiuixIcon(
                       icon: Icons.search_rounded, tint: colors.primary),
                 ),
-                if (_canUpload)
-                  MiuixIconButton(
-                    onPressed: _showUploadMenu,
-                    child: MiuixIcon(
-                        icon: Icons.upload_rounded, tint: colors.primary),
-                  ),
+                MiuixIconButton(
+                  onPressed: _showUploadMenu,
+                  child: MiuixIcon(
+                      icon: Icons.upload_rounded, tint: colors.primary),
+                ),
                 MiuixIconButton(
                   onPressed: _load,
                   child: MiuixIcon(
@@ -566,6 +571,7 @@ class _XunleiDrivePageState extends State<XunleiDrivePage>
             if (_selectMode) _buildSelectBar(),
           ],
         ),
+      ),
       ),
     );
   }
@@ -609,7 +615,7 @@ class _XunleiDrivePageState extends State<XunleiDrivePage>
     final colors = MiuixTheme.of(context).colors;
     final busy = _deleting || _managing;
     final actions = <Widget>[
-      if (count == 1 && _canManageFiles)
+      if (count == 1)
         appCompactTextButton(
           '重命名',
           onPressed: _downloading
@@ -621,24 +627,22 @@ class _XunleiDrivePageState extends State<XunleiDrivePage>
                 },
           color: colors.primary,
         ),
-      if (_canManageFiles)
-        appCompactTextButton(
-          '删除',
-          onPressed: _downloading ? null : () => _deleteFiles(_selected),
-          color: Colors.redAccent,
-        ),
-      if (_canManageFiles)
-        appCompactTextButton(
-          '移动到',
-          onPressed: _downloading ? null : () => _moveFiles(_selected),
-          color: colors.primary,
-        ),
       appCompactTextButton(
-        _downloading ? '准备中' : '下载($count)',
+        '删除',
+        onPressed: _downloading ? null : () => _deleteFiles(_selected),
+        color: Colors.redAccent,
+      ),
+      appCompactTextButton(
+        '移动到',
+        onPressed: _downloading ? null : () => _moveFiles(_selected),
+        color: colors.primary,
+      ),
+      appCompactTextButton(
+        _downloading ? '下载中' : '下载($count)',
         onPressed: _downloading || count == 0 ? null : _batchDownload,
         color: colors.primary,
       ),
-    ];;
+    ];
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
       decoration: BoxDecoration(
@@ -777,7 +781,6 @@ class _XunleiDrivePageState extends State<XunleiDrivePage>
           ],
         ),
       ),
-      ),
     );
   }
 
@@ -787,12 +790,9 @@ class _XunleiDrivePageState extends State<XunleiDrivePage>
       title: file.name,
       actions: [
         (icon: Icons.download_rounded, text: '立即下载', value: 'download', color: null),
-        if (_canManageFiles)
-          (icon: Icons.drive_file_move_rounded, text: '移动到', value: 'move', color: null),
-        if (_canManageFiles)
-          (icon: Icons.drive_file_rename_outline_rounded, text: '重命名', value: 'rename', color: null),
-        if (_canManageFiles)
-          (icon: Icons.delete_outline_rounded, text: '删除', value: 'delete', color: AppColors.red),
+        (icon: Icons.drive_file_move_rounded, text: '移动到', value: 'move', color: null),
+        (icon: Icons.drive_file_rename_outline_rounded, text: '重命名', value: 'rename', color: null),
+        (icon: Icons.delete_outline_rounded, text: '删除', value: 'delete', color: AppColors.red),
       ],
     ).then((v) {
       if (v == null) return;

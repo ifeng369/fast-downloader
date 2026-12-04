@@ -264,23 +264,6 @@ class _DrivePageState extends State<DrivePage>
     });
   }
 
-
-  bool _handleBack() {
-    if (_selectMode) {
-      _exitSelectMode();
-      return true;
-    }
-    if (_crumbs.length > 1) {
-      setState(() {
-        _crumbs.removeLast();
-        _pdirFid = _crumbs.last.$1;
-        _currentName = _crumbs.last.$2;
-      });
-      _load();
-      return true;
-    }
-    return false;
-  }
   void _exitSelectMode() {
     setState(() {
       _selectMode = false;
@@ -538,6 +521,23 @@ class _DrivePageState extends State<DrivePage>
     return result;
   }
 
+  bool _handleBack() {
+    if (_selectMode) {
+      _exitSelectMode();
+      return true;
+    }
+    if (_crumbs.length <= 1) return false;
+    final prev = _crumbs[_crumbs.length - 2];
+    setState(() {
+      _crumbs.removeLast();
+      _pdirFid = prev.$1;
+      _currentName = prev.$2;
+      _error = null;
+    });
+    _load();
+    return true;
+  }
+
   @override
   Widget build(BuildContext context) {
     super.build(context);
@@ -555,7 +555,10 @@ class _DrivePageState extends State<DrivePage>
         navigationIcon: _selectMode
             ? null
             : MiuixIconButton(
-                onPressed: () => Navigator.of(context).maybePop(),
+                onPressed: () {
+            if (_handleBack()) return;
+            Navigator.of(context).pop();
+          },
                 child: MiuixIcon(
                     icon: Icons.arrow_back_ios_new_rounded,
                     tint: colors.onSurfaceContainer,
@@ -598,6 +601,7 @@ class _DrivePageState extends State<DrivePage>
             if (_selectMode) _buildSelectBar(),
           ],
         ),
+      ),
       ),
     );
   }
@@ -989,7 +993,7 @@ Future<void> _walkDrag(
           modified: st.modified.millisecondsSinceEpoch,
           relDir: rel,
         ));
-      } catch (_)) {}
+      } catch (_) {}
     }
   }
 }
