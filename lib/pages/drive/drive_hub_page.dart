@@ -29,9 +29,11 @@ class DriveHubPage extends StatelessWidget {
       builder: (context, _) {
         final colors = MiuixTheme.of(context).colors;
         return SafeArea(
+          top: false,
           child: CustomScrollView(
             slivers: <Widget>[
               SliverAppBar.large(
+                pinned: false,
                 title: const Text('网盘'),
                 backgroundColor: Theme.of(context).scaffoldBackgroundColor,
                    foregroundColor: colors.onSurfaceContainer,

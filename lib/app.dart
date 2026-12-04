@@ -276,7 +276,9 @@ class _RootPageState extends State<RootPage> {
     final outlineVariant =
         isDark ? YunGetColors.outlineVariantDark : YunGetColors.outlineVariantLight;
 
+    final yungetBg = isDark ? YunGetColors.backgroundDark : YunGetColors.backgroundLight;
     return MiuixScaffold(
+      containerColor: yungetBg,
       snackbarHost: MiuixSnackbarHost(state: widget.snackbarHost),
       content: (_) => LayoutBuilder(
       builder: (context, constraints) {

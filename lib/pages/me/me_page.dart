@@ -31,9 +31,11 @@ class MePage extends StatelessWidget {
         final app = AppState.I;
         final colors = MiuixTheme.of(context).colors;
         return SafeArea(
+          top: false,
           child: CustomScrollView(
             slivers: <Widget>[
               SliverAppBar.large(
+                pinned: false,
                 title: const Text('我的'),
                 backgroundColor: Theme.of(context).scaffoldBackgroundColor,
                    foregroundColor: colors.onSurfaceContainer,
@@ -177,7 +179,7 @@ class MePage extends StatelessWidget {
                 MiuixText(title,
                     color: colors.onSurfaceContainer,
                     fontSize: 14,
-                    fontWeight: FontWeight.w600),
+                    fontWeight: FontWeight.w400),
                 const SizedBox(height: 2),
                 MiuixText(subtitle,
                     maxLines: 1,

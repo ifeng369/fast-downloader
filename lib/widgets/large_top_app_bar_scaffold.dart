@@ -24,20 +24,21 @@ class LargeTopAppBarPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final bg = backgroundColor ?? scheme.surface;
+    final bg = backgroundColor ?? Theme.of(context).scaffoldBackgroundColor;
     final fg = foregroundColor ?? scheme.onSurface;
     return Scaffold(
       backgroundColor: bg,
       body: CustomScrollView(
         slivers: <Widget>[
           SliverAppBar.large(
+            pinned: false,
             title: Text(title),
             leading: leading,
             actions: actions,
             backgroundColor: bg,
             foregroundColor: fg,
-            surfaceTintColor: scheme.surfaceTint,
-            scrolledUnderElevation: 2,
+            surfaceTintColor: Colors.transparent,
+            scrolledUnderElevation: 0,
           ),
           ...slivers,
         ],

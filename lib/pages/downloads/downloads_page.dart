@@ -69,11 +69,13 @@ class _DownloadsPageState extends State<DownloadsPage>
         final colors = MiuixTheme.of(context).colors;
 
         return SafeArea(
+          top: false,
           child: MiuixContentColor(
             color: colors.onSurfaceContainer,
             child: CustomScrollView(
               slivers: <Widget>[
                 SliverAppBar.large(
+                  pinned: false,
                   title: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: <Widget>[
