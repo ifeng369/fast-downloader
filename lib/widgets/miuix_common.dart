@@ -53,17 +53,17 @@ MiuixTextButton appCompactTextButton(
 
 /// 全局 Miuix Snackbar 便捷入口。
 ///
-/// Android 上改为屏幕中央浮层提示：底部 Snackbar 会挡住底部导航按钮。
+/// Android 上改为窗口顶部浮层提示：底部 Snackbar 会挡住底部导航按钮。
 class MiuixToast {
   MiuixToast._();
 
-  /// 由 main.dart 注入根导航 key，供居中提示浮层使用。
+  /// 由 main.dart 注入根导航 key，供顶部提示浮层使用。
   static GlobalKey<NavigatorState>? navigatorKey;
 
   static void show(String msg, {String? actionLabel, VoidCallback? onAction}) {
     if (defaultTargetPlatform == TargetPlatform.android &&
         actionLabel == null) {
-      _CenterToast.show(msg);
+      _TopToast.show(msg);
       return;
     }
     final host = SnackbarRegistry.globalHost;
@@ -77,8 +77,8 @@ class MiuixToast {
   }
 }
 
-/// Android 居中提示浮层，显示在根 Navigator 的 Overlay 上。
-class _CenterToast {
+/// Android 顶部提示浮层，显示在根 Navigator 的 Overlay 上。
+class _TopToast {
   static OverlayEntry? _entry;
 
   static void show(String message) {
@@ -95,7 +95,7 @@ class _CenterToast {
 
     late OverlayEntry entry;
     entry = OverlayEntry(
-      builder: (_) => _CenterToastView(
+      builder: (_) => _TopToastView(
         message: message,
         onDismissed: () {
           if (identical(_entry, entry)) {
@@ -110,20 +110,20 @@ class _CenterToast {
   }
 }
 
-class _CenterToastView extends StatefulWidget {
+class _TopToastView extends StatefulWidget {
   final String message;
   final VoidCallback onDismissed;
 
-  const _CenterToastView({
+  const _TopToastView({
     required this.message,
     required this.onDismissed,
   });
 
   @override
-  State<_CenterToastView> createState() => _CenterToastViewState();
+  State<_TopToastView> createState() => _TopToastViewState();
 }
 
-class _CenterToastViewState extends State<_CenterToastView>
+class _TopToastViewState extends State<_TopToastView>
     with SingleTickerProviderStateMixin {
   late final AnimationController _controller;
   late final Animation<double> _opacity;
@@ -166,37 +166,41 @@ class _CenterToastViewState extends State<_CenterToastView>
     final isDark = MiuixTheme.of(context).brightness == Brightness.dark;
     return Positioned.fill(
       child: IgnorePointer(
-        child: Center(
-          child: FadeTransition(
-            opacity: _opacity,
-            child: ScaleTransition(
-              scale: _scale,
-              child: Container(
-                constraints: const BoxConstraints(maxWidth: 320),
-                margin: const EdgeInsets.symmetric(horizontal: 40),
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-                decoration: BoxDecoration(
-                  color: isDark
-                      ? const Color(0xF21B1B21)
-                      : const Color(0xF2333333),
-                  borderRadius: BorderRadius.circular(14),
-                  boxShadow: const [
-                    BoxShadow(
-                      color: Color(0x33000000),
-                      blurRadius: 18,
-                      offset: Offset(0, 6),
+        child: SafeArea(
+          minimum: const EdgeInsets.only(top: 12),
+          child: Align(
+            alignment: Alignment.topCenter,
+            child: FadeTransition(
+              opacity: _opacity,
+              child: ScaleTransition(
+                scale: _scale,
+                child: Container(
+                  constraints: const BoxConstraints(maxWidth: 320),
+                  margin: const EdgeInsets.symmetric(horizontal: 40),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+                  decoration: BoxDecoration(
+                    color: isDark
+                        ? const Color(0xF21B1B21)
+                        : const Color(0xF2333333),
+                    borderRadius: BorderRadius.circular(14),
+                    boxShadow: const [
+                      BoxShadow(
+                        color: Color(0x33000000),
+                        blurRadius: 18,
+                        offset: Offset(0, 6),
+                      ),
+                    ],
+                  ),
+                  child: Text(
+                    widget.message,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 14,
+                      height: 1.35,
+                      decoration: TextDecoration.none,
                     ),
-                  ],
-                ),
-                child: Text(
-                  widget.message,
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 14,
-                    height: 1.35,
-                    decoration: TextDecoration.none,
                   ),
                 ),
               ),
