@@ -452,7 +452,7 @@ class _DownloadsPageState extends State<DownloadsPage>
     final selected = _selected.contains(task.id);
     final colors = MiuixTheme.of(context).colors;
 
-    final card = MiuixCard(
+    final card = AppCard(
       colors: appListCardColors(context),
       // 非多选态不挂 onPressed：否则卡片的 Tap 手势会在手势竞技场里先赢，
       // 外层 GestureDetector 的 onDoubleTap 永远收不到事件（表现为双击没反应）

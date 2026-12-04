@@ -700,7 +700,7 @@ class _Netdisk123DrivePageState extends State<Netdisk123DrivePage> {
   Widget _buildItem(Netdisk123File file) {
     final selected = _selected.contains(file.id);
     final colors = MiuixTheme.of(context).colors;
-    return MiuixCard(
+    return AppCard(
       colors: appListCardColors(context),
       onPressed: () {
         if (_selectMode) {

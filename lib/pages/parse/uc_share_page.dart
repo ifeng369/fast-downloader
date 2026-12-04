@@ -387,7 +387,7 @@ class _UcSharePageState extends State<UcSharePage> {
   Widget _buildItem(UcShareFile file) {
     final selected = _selected.contains(file.fid);
     final colors = MiuixTheme.of(context).colors;
-    return MiuixCard(
+    return AppCard(
       colors: appListCardColors(context),
       onPressed: () {
         if (_selectMode) {

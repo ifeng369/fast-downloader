@@ -190,7 +190,7 @@ class _MoveTargetPageState extends State<MoveTargetPage> {
         final colors = MiuixTheme.of(context).colors;
         return StaggeredFileItem(
           index: i,
-          child: MiuixCard(
+          child: AppCard(
             colors: appListCardColors(context),
             onPressed: blocked ? null : () => _enterDir(dir),
             child: Container(

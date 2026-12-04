@@ -51,6 +51,80 @@ MiuixTextButton appCompactTextButton(
   );
 }
 
+/// 可点击卡片：悬停时用主题强调色容器，避免灰色 hover 与页面背景同色。
+class AppCard extends StatefulWidget {
+  const AppCard({
+    super.key,
+    this.cornerRadius = MiuixCardDefaults.cornerRadius,
+    this.insideMargin = MiuixCardDefaults.insideMargin,
+    this.colors,
+    this.onPressed,
+    this.onLongPress,
+    this.feedbackType = MiuixPressFeedbackType.none,
+    this.child,
+  });
+
+  final double cornerRadius;
+  final EdgeInsetsGeometry insideMargin;
+  final MiuixCardColors? colors;
+  final VoidCallback? onPressed;
+  final VoidCallback? onLongPress;
+  final MiuixPressFeedbackType feedbackType;
+  final Widget? child;
+
+  @override
+  State<AppCard> createState() => _AppCardState();
+}
+
+class _AppCardState extends State<AppCard> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = MiuixTheme.of(context);
+    final cardColors = widget.colors ?? MiuixCardDefaults.defaultColors(context);
+    final shape = MiuixSquircleBorder(
+      cornerRadius: widget.cornerRadius,
+      enabled: widget.cornerRadius > 0,
+    );
+    final interactive = widget.onPressed != null || widget.onLongPress != null;
+    final background = _hovered && interactive
+        ? theme.colors.primaryContainer
+        : cardColors.color;
+
+    Widget content = Padding(
+      padding: widget.insideMargin,
+      child: widget.child,
+    );
+    content = MiuixContentColor(
+      color: cardColors.contentColor,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 120),
+        curve: Curves.easeOut,
+        decoration: ShapeDecoration(color: background, shape: shape),
+        child: content,
+      ),
+    );
+
+    if (interactive) {
+      content = MouseRegion(
+        cursor: SystemMouseCursors.click,
+        onEnter: (_) => setState(() => _hovered = true),
+        onExit: (_) => setState(() => _hovered = false),
+        child: MiuixPressable(
+          onPressed: widget.onPressed,
+          onLongPress: widget.onLongPress,
+          feedbackType: widget.feedbackType,
+          borderRadius: BorderRadius.circular(widget.cornerRadius),
+          overlayColor: theme.colors.primary,
+          child: content,
+        ),
+      );
+    }
+    return content;
+  }
+}
+
 /// 全局 Miuix Snackbar 便捷入口。
 ///
 /// Android 上改为窗口顶部浮层提示：底部 Snackbar 会挡住底部导航按钮。

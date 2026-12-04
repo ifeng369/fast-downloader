@@ -229,7 +229,7 @@ class _DriveCard extends StatelessWidget {
         icon: Icons.chevron_right_rounded,
         tint: colors.onSurfaceSecondary,
         size: 22);
-    return MiuixCard(
+    return AppCard(
       colors: appListCardColors(context),
       onPressed: onTap,
       onLongPress: onLongPress,

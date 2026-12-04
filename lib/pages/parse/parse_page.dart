@@ -421,7 +421,7 @@ class _ParsePageState extends State<ParsePage> {
 
   Widget _buildInputCard() {
     final colors = MiuixTheme.of(context).colors;
-    return MiuixCard(
+    return AppCard(
       colors: appListCardColors(context),
       child: Padding(padding: const EdgeInsets.all(16), child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -516,7 +516,7 @@ class _ParsePageState extends State<ParsePage> {
     final colors = MiuixTheme.of(context).colors;
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
-      child: MiuixCard(
+      child: AppCard(
         colors: appListCardColors(context),
         onPressed: () async {
           _urlController.text = url;

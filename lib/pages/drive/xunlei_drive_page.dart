@@ -587,7 +587,7 @@ class _XunleiDrivePageState extends State<XunleiDrivePage> {
   Widget _buildItem(XunleiFile file) {
     final selected = _selected.contains(file.id);
     final colors = MiuixTheme.of(context).colors;
-    return MiuixCard(
+    return AppCard(
       colors: appListCardColors(context),
       onPressed: () {
         if (_selectMode) {

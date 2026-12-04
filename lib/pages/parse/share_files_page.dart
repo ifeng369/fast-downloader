@@ -323,7 +323,7 @@ class _ShareFilesPageState extends State<ShareFilesPage> {
   Widget _buildItem(QuarkShareFile file) {
     final selected = _selected.contains(file.fid);
     final colors = MiuixTheme.of(context).colors;
-    return MiuixCard(
+    return AppCard(
       colors: appListCardColors(context),
       onPressed: () {
         if (_selectMode) {

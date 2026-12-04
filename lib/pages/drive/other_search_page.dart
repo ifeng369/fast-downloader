@@ -244,7 +244,7 @@ class _OtherSearchPageState extends State<OtherSearchPage> {
 
   Widget _buildItem(_SearchEntry item) {
     final colors = MiuixTheme.of(context).colors;
-    return MiuixCard(
+    return AppCard(
       colors: appListCardColors(context),
       onPressed: () {
         if (item.isDir) {

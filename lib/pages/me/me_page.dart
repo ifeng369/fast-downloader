@@ -99,7 +99,7 @@ class MePage extends StatelessWidget {
           onClick: onClick,
           enabled: enabled,
         );
-    return MiuixCard(
+    return AppCard(
       colors: appListCardColors(context),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -291,7 +291,7 @@ class MePage extends StatelessWidget {
   }
 
   Widget _buildAboutCard(BuildContext context) {
-    return MiuixCard(
+    return AppCard(
       colors: appListCardColors(context),
       child: Column(mainAxisSize: MainAxisSize.min, children: [
           _buildSettingsRow(

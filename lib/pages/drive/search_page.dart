@@ -240,7 +240,7 @@ class _SearchPageState extends State<SearchPage> {
 
   Widget _buildItem(QuarkFile file) {
     final colors = MiuixTheme.of(context).colors;
-    return MiuixCard(
+    return AppCard(
       colors: appListCardColors(context),
       onPressed: () {
         if (file.isDir) {
