@@ -64,22 +64,30 @@ class _WebLoginPageState extends State<WebLoginPage> {
   bool get _useCookie => !_useStorageToken;
 
   String get _title => switch (widget.provider) {
-    WebLoginProvider.quark => '登录夸克网盘',
-    WebLoginProvider.uc => '登录 UC 网盘',
-    WebLoginProvider.netdisk123 => '登录 123 网盘',
+    WebLoginProvider.quark => '网页登录夸克网盘',
+    WebLoginProvider.uc => '网页登录 UC 网盘',
+    WebLoginProvider.netdisk123 => '网页登录 123 网盘',
+    WebLoginProvider.c139 => '网页登录移动云盘',
+    WebLoginProvider.aliyun => '网页登录阿里云盘',
+    WebLoginProvider.tianyi => '网页登录天翼云盘',
   };
 
   String get _ua => switch (widget.provider) {
     WebLoginProvider.quark => QuarkClient.uaPc,
     WebLoginProvider.uc => UcClient.uaPc,
     WebLoginProvider.netdisk123 => _desktopUa,
+    WebLoginProvider.c139 => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+    WebLoginProvider.aliyun => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+    WebLoginProvider.tianyi => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
   };
 
   String get _loginUrl => switch (widget.provider) {
     WebLoginProvider.quark => 'https://pan.quark.cn/',
     WebLoginProvider.uc => 'https://drive.uc.cn/',
-    // 123 的账号中心登录页（登录成功后写 cookie sso-token，等价于 authorToken）
     WebLoginProvider.netdisk123 => 'https://user.123pan.cn/centerlogin',
+    WebLoginProvider.c139 => 'https://yun.139.com/w/#/',
+    WebLoginProvider.aliyun => 'https://www.alipan.com/sign/in',
+    WebLoginProvider.tianyi => 'https://cloud.189.cn/',
   };
 
   /// 登录态 cookie 名（夸克/UC 都是 Alibaba 系，均用 __pus）
@@ -131,16 +139,12 @@ class _WebLoginPageState extends State<WebLoginPage> {
     WebLoginProvider.tianyi => ['189.cn', 'cloud.189.cn'],
   };
 
-  /// 在页面里读 token：123 网盘读 `localStorage['authorToken']`
   String get _storageScript {
     if (_isAliyun) {
-      return "(function(){try{var t=localStorage.getItem('token')||localStorage.getItem('refresh_token')||'';return JSON.stringify({token:t});}catch(e){return '{}'}})()";
+      return "(function(){try{var t=localStorage.getItem('token')||localStorage.getItem('refresh_token')||'';return JSON.stringify({token:t});}catch(e){return '{}';}})()";
     }
-    return "(function(){try{var t='';for(var i=0;i<localStorage.length;i++){var k=localStorage.key(i);if(k&&k.toLowerCase()==='authortoken')t=String(localStorage.getItem(k)||'')}return JSON.stringify({token:t});}catch(e){return '{}'}})()";
-  }"
-      "for(var i=0;i<localStorage.length;i++){var k=localStorage.key(i);"
-      "if(k&&k.toLowerCase()==='authortoken')t=String(localStorage.getItem(k)||'')}"
-      "return JSON.stringify({token:t})}catch(e){return '{}'}})()";
+    return "(function(){try{var t='';for(var i=0;i<localStorage.length;i++){var k=localStorage.key(i);if(k&&k.toLowerCase()==='authortoken'){t=String(localStorage.getItem(k)||'');}}return JSON.stringify({token:t});}catch(e){return '{}';}})()";
+  }
 
   @override
   void initState() {
@@ -433,6 +437,18 @@ class _WebLoginPageState extends State<WebLoginPage> {
     } finally {
       if (mounted) setState(() => _submitting = false);
     }
+  }
+
+  bool _hasSessionCookie(String cookieHeader) {
+    if (_isC139) {
+      return cookieHeader.contains('authorization=') ||
+          cookieHeader.toLowerCase().contains('os_sso_cookie=') ||
+          cookieHeader.toLowerCase().contains('cookie_login_user=');
+    }
+    if (_isTianyi) {
+      return cookieHeader.toUpperCase().contains('COOKIE_LOGIN_USER=');
+    }
+    return false;
   }
 
   static String _cookieValue(String header, String name) {
