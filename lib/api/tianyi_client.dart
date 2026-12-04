@@ -82,8 +82,8 @@ class TianyiClient {
   static const String desktopUa =
       'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
   static const String mobileUa =
-      'Mozilla/5.0 (Linux;
-  static const String pcUa = desktopUa; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36';
+      'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36';
+  static const String pcUa = desktopUa;
   static const String _appKey = '600100422';
 
   TianyiCredential? _credential;

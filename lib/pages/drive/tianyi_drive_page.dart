@@ -194,7 +194,7 @@ class _TianyiDrivePageState extends State<TianyiDrivePage>
     if (_managing) return;
     setState(() => _managing = true);
     try {
-      await _client.renameFile(file.id, trimmed);
+      await _client.renameFile(file.id, trimmed, file.isDir);
       _toast('已重命名');
       await _load();
     } catch (e) {
@@ -242,6 +242,17 @@ class _TianyiDrivePageState extends State<TianyiDrivePage>
     }
   }
 
+
+  Map<String, bool> _isDirByIds(Iterable<String> ids) {
+    final map = <String, bool>{};
+    for (final f in _files) {
+      if (ids.contains(f.id)) map[f.id] = f.isDir;
+    }
+    for (final id in ids) {
+      map.putIfAbsent(id, () => false);
+    }
+    return map;
+  }
   Future<void> _deleteFiles(Set<String> ids) async {
     if (ids.isEmpty || _deleting || _deleteConfirming) return;
     _deleteConfirming = true;
@@ -297,7 +308,7 @@ class _TianyiDrivePageState extends State<TianyiDrivePage>
 
   Future<void> _downloadFile(TianyiFile file) async {
     try {
-      final url = await _client.getDownloadUrl(file);
+      final url = await _client.getDownloadUrl(file.id, file.name);
       final app = AppState.I;
       final base = await app.effectiveDownloadDir();
       final err = await DownloadService.addDirectUrl(
@@ -306,7 +317,7 @@ class _TianyiDrivePageState extends State<TianyiDrivePage>
         cookie: '',
         path: base,
         maxConnections: AppState.I.tianyiConnections,
-        referer: TianyiClient.driveReferer,
+        referer: 'https://cloud.189.cn/',
         userAgent: TianyiClient.pcUa,
       );
       if (err != null) throw Exception(err);
@@ -361,7 +372,7 @@ class _TianyiDrivePageState extends State<TianyiDrivePage>
       final batch = items.sublist(i, end);
       for (final (f, rel) in batch) {
         try {
-          final url = await _client.getDownloadUrl(f);
+          final url = await _client.getDownloadUrl(f.id, f.name);
           final path = rel.isEmpty ? base : '$base/$rel';
           final err = await DownloadService.addDirectUrl(
             url: url,
@@ -370,7 +381,7 @@ class _TianyiDrivePageState extends State<TianyiDrivePage>
             path: path,
             maxConnections: AppState.I.tianyiConnections,
             batchTotal: items.length,
-            referer: TianyiClient.driveReferer,
+            referer: 'https://cloud.189.cn/',
             userAgent: TianyiClient.pcUa,
           );
           if (err == null) added++;
