@@ -301,6 +301,19 @@ class UcClient {
     });
   }
 
+  /// 新建文件夹，返回新目录 fid。
+  Future<String> createFolder(String parentFid, String name) async {
+    final data = await _post('$api/file', data: {
+      'pdir_fid': parentFid,
+      'file_name': name,
+      'dir_path': '',
+      'dir_init_lock': false,
+    });
+    final fid = data is Map ? (data['fid']?.toString() ?? '') : '';
+    if (fid.isEmpty) throw UcException(-1, '创建文件夹失败');
+    return fid;
+  }
+
   /// 批量移动到指定目录（根目录 fid 为 '0'）。
   Future<void> moveFiles(List<String> fids, String toPdirFid) async {
     if (fids.isEmpty) return;

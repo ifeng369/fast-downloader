@@ -3,11 +3,13 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_miuix/miuix.dart';
 
+import '../../api/c139_client.dart';
 import '../../api/netdisk123_client.dart';
 import '../../api/uc_client.dart';
 import '../../api/uc_models.dart';
 import '../../api/xunlei_client.dart';
 import '../../state/app_state.dart';
+import '../../state/c139_state.dart';
 import '../../state/download_manager.dart';
 import '../../state/download_service.dart';
 import '../../state/netdisk123_state.dart';
@@ -21,6 +23,7 @@ import '../../widgets/file_icon.dart';
 import '../../widgets/file_list_anim.dart';
 import '../../widgets/miuix_common.dart';
 import '../../widgets/netdisk_logo.dart';
+import 'c139_drive_page.dart';
 import 'netdisk123_drive_page.dart';
 import 'uc_drive_page.dart';
 import 'xunlei_drive_page.dart';
@@ -124,6 +127,17 @@ class _OtherSearchPageState extends State<OtherSearchPage> {
                   ))
               .toList();
           break;
+        case NetdiskProvider.c139:
+          final c139Files = await C139State.I.client.searchFiles(keyword);
+          results = c139Files
+              .map((f) => _SearchEntry(
+                    id: f.id,
+                    name: f.name,
+                    isDir: f.isDir,
+                    size: f.size,
+                  ))
+              .toList();
+          break;
         case NetdiskProvider.quark:
           results = [];
           break;
@@ -146,6 +160,7 @@ class _OtherSearchPageState extends State<OtherSearchPage> {
         NetdiskProvider.uc => 'UC 网盘',
         NetdiskProvider.xunlei => '迅雷云盘',
         NetdiskProvider.netdisk123 => '123 网盘',
+        NetdiskProvider.c139 => '移动云盘',
         NetdiskProvider.quark => '夸克网盘',
       };
 
@@ -305,6 +320,10 @@ class _OtherSearchPageState extends State<OtherSearchPage> {
           initialId: item.id,
           initialName: item.name,
         ),
+      NetdiskProvider.c139 => C139DrivePage(
+          initialId: item.id,
+          initialName: item.name,
+        ),
       NetdiskProvider.quark => null,
     };
     if (page == null) return;
@@ -382,6 +401,26 @@ class _OtherSearchPageState extends State<OtherSearchPage> {
             maxConnections: app.netdisk123Connections,
             referer: 'https://www.123pan.com/',
             userAgent: Netdisk123Client.ua,
+          );
+          break;
+        case NetdiskProvider.c139:
+          final c139File = C139File(
+            id: item.id,
+            name: item.name,
+            size: item.size,
+            isDir: false,
+          );
+          final c139Url =
+              await C139State.I.client.getDownloadUrl(c139File);
+          if (c139Url.isEmpty) throw Exception('未获取到下载地址');
+          err = await DownloadService.addDirectUrl(
+            url: c139Url,
+            fileName: item.name,
+            cookie: '',
+            path: base,
+            maxConnections: 32,
+            referer: C139Client.downloadReferer,
+            userAgent: C139Client.pcUa,
           );
           break;
         case NetdiskProvider.quark:

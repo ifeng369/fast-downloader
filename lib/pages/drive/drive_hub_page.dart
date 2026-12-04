@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_miuix/miuix.dart';
 
 import '../../state/app_state.dart';
+import '../../state/c139_state.dart';
 import '../../state/netdisk123_state.dart';
 import '../../state/uc_state.dart';
 import '../../state/xunlei_state.dart';
@@ -10,10 +11,12 @@ import '../../widgets/miuix_common.dart';
 import '../../widgets/netdisk_logo.dart';
 import '../../widgets/page_title_sliver.dart';
 import '../../widgets/storage_capacity.dart';
+import '../login/c139_login_page.dart';
 import '../login/login_page.dart';
 import '../login/netdisk123_login_page.dart';
 import '../login/uc_login_page.dart';
 import '../login/xunlei_login_page.dart';
+import 'c139_drive_page.dart';
 import 'drive_page.dart';
 import 'netdisk123_accounts_page.dart';
 import 'uc_drive_page.dart';
@@ -25,8 +28,13 @@ class DriveHubPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: Listenable.merge(
-          [AppState.I, UcState.I, XunleiState.I, Netdisk123State.I]),
+      listenable: Listenable.merge([
+        AppState.I,
+        UcState.I,
+        XunleiState.I,
+        Netdisk123State.I,
+        C139State.I,
+      ]),
       builder: (context, _) {
         final colors = MiuixTheme.of(context).colors;
         return SafeArea(
@@ -50,6 +58,8 @@ class DriveHubPage extends StatelessWidget {
                     _buildXunleiCard(context),
                     const SizedBox(height: 14),
                     _buildNetdisk123Card(context),
+                    const SizedBox(height: 14),
+                    _buildC139Card(context),
                     const SizedBox(height: 20),
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 4),
@@ -194,6 +204,40 @@ class DriveHubPage extends StatelessWidget {
         }
         Navigator.of(context).push(MaterialPageRoute(builder: (_) => const Netdisk123AccountsPage()));
       },
+    );
+  }
+
+  Widget _buildC139Card(BuildContext context) {
+    final s = C139State.I;
+    final logged = s.isLoggedIn;
+    final name = s.username;
+    return _DriveCard(
+      iconWidget: const NetdiskLogo(
+          provider: NetdiskProvider.c139, size: 52, radius: 14),
+      title: '移动云盘',
+      subtitle: logged ? (name.isNotEmpty ? '$name · 已连接' : '已连接') : '未登录，点击登录',
+      statusColor: logged ? AppColors.green : MiuixTheme.of(context).colors.onSurfaceSecondary,
+      onTap: () {
+        if (!logged) {
+          Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const C139LoginPage()));
+          return;
+        }
+        Navigator.of(context).push(
+            MaterialPageRoute(builder: (_) => const C139DrivePage()));
+      },
+      onLongPress: logged
+          ? () async {
+              final ok = await confirmMiuix(
+                context,
+                title: '退出移动云盘',
+                content: '确定退出账号「$name」吗？',
+                confirmText: '退出',
+                danger: true,
+              );
+              if (ok == true) await C139State.I.logout();
+            }
+          : null,
     );
   }
 }

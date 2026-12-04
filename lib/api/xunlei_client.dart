@@ -766,6 +766,27 @@ class XunleiClient {
     }
   }
 
+  /// 新建文件夹，返回新目录 id。
+  Future<String> createFolder(String parentId, String name,
+      {String space = ''}) async {
+    final data = await _authRequest(
+      'POST',
+      '$_driveBase/files',
+      data: {
+        'kind': 'drive#folder',
+        'name': name,
+        'parent_id': parentId,
+        'space': space,
+      },
+    );
+    final file = data['file'];
+    final id = (file is Map ? file['id']?.toString() : null) ??
+        data['id']?.toString() ??
+        '';
+    if (id.isEmpty) throw XunleiException(-1, '创建文件夹失败');
+    return id;
+  }
+
   /// 重命名（`PATCH /drive/v1/files/{id}`，body `{"name"}`）。
   Future<void> renameFile(String id, String newName) async {
     await _authRequest(

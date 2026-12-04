@@ -8,11 +8,13 @@ import 'package:flutter/foundation.dart';
 
 import '../api/netdisk123_client.dart';
 import '../api/quark_client.dart';
+import '../api/c139_client.dart';
 import '../api/quark_models.dart';
 import '../api/uc_client.dart';
 import '../api/xunlei_client.dart';
 import '../core/notify/upload_notifier.dart';
 import '../state/app_state.dart';
+import '../state/c139_state.dart';
 import '../state/netdisk123_state.dart';
 import '../state/uc_state.dart';
 import '../state/xunlei_state.dart';
@@ -24,7 +26,7 @@ enum UploadStatus { pending, uploading, paused, done, failed, canceled }
 
 enum UploadStage { queued, hashing, uploading, merging }
 
-enum UploadProvider { quark, uc, xunlei, netdisk123 }
+enum UploadProvider { quark, uc, xunlei, netdisk123, c139 }
 
 class UploadTask {
   final String id;
@@ -388,7 +390,7 @@ class UploadManager extends ChangeNotifier {
       // 空文件夹任务：仅创建远端目录
       if (task.isDirOnly) {
         task.stage = UploadStage.merging;
-        await _resolveDirFid(task.relDir);
+        await _resolveDirFid(task.relDir, task);
         _finishDone(task);
         return;
       }
@@ -421,7 +423,7 @@ class UploadManager extends ChangeNotifier {
       }
 
       // 2. 上传预申请（暂停后恢复时复用原会话，不重复申请）
-      final targetFid = await _resolveDirFid(task.relDir);
+      final targetFid = await _resolveDirFid(task.relDir, task);
       final session = task.session ??
           await app.quark.uploadPre(
             pdirFid: targetFid,
@@ -516,12 +518,13 @@ class UploadManager extends ChangeNotifier {
       notifyListeners();
     }
 
+    final targetId = await _resolveDirFid(task.relDir, task);
     switch (task.provider) {
       case UploadProvider.uc:
         await UcState.I.client.uploadFile(
           file: file,
           fileName: task.fileName,
-          pdirFid: task.targetId,
+          pdirFid: targetId,
           cancelToken: task.cancelToken,
           onProgress: progress,
         );
@@ -530,7 +533,7 @@ class UploadManager extends ChangeNotifier {
         await XunleiState.I.client.uploadFile(
           file: file,
           fileName: task.fileName,
-          parentId: task.targetId,
+          parentId: targetId,
           space: task.space,
           cancelToken: task.cancelToken,
           onProgress: progress,
@@ -540,7 +543,16 @@ class UploadManager extends ChangeNotifier {
         await Netdisk123State.I.client.uploadFile(
           file: file,
           fileName: task.fileName,
-          parentId: task.targetId,
+          parentId: targetId,
+          cancelToken: task.cancelToken,
+          onProgress: progress,
+        );
+        break;
+      case UploadProvider.c139:
+        await C139State.I.client.uploadFile(
+          file: file,
+          fileName: task.fileName,
+          parentId: targetId,
           cancelToken: task.cancelToken,
           onProgress: progress,
         );
@@ -644,22 +656,40 @@ class UploadManager extends ChangeNotifier {
   // ---------------- 远端目录 ----------------
 
   /// 解析相对目录对应的远端 fid（按需逐级创建）
-  Future<String> _resolveDirFid(String relDir) async {
-    if (!_folderBatch) return _baseDirFid;
-    final cached = _dirFidCache[relDir];
+  Future<String> _resolveDirFid(String relDir, UploadTask task) async {
+    if (!_folderBatch) return task.targetId;
+    final cacheKey = '${task.provider.name}:${task.targetId}:$relDir';
+    final cached = _dirFidCache[cacheKey];
     if (cached != null) return cached;
     final String fid;
     if (relDir.isEmpty) {
-      fid = await AppState.I.quark.createFolder(_baseDirFid, _rootFolderName!);
+      fid = await _createFolder(task, task.targetId, _rootFolderName!);
     } else {
       final idx = relDir.lastIndexOf('/');
       final parentRel = idx < 0 ? '' : relDir.substring(0, idx);
-      final parentFid = await _resolveDirFid(parentRel);
+      final parentFid = await _resolveDirFid(parentRel, task);
       final name = idx < 0 ? relDir : relDir.substring(idx + 1);
-      fid = await AppState.I.quark.createFolder(parentFid, name);
+      fid = await _createFolder(task, parentFid, name);
     }
-    _dirFidCache[relDir] = fid;
+    _dirFidCache[cacheKey] = fid;
     return fid;
+  }
+
+  Future<String> _createFolder(
+      UploadTask task, String parentId, String name) async {
+    switch (task.provider) {
+      case UploadProvider.quark:
+        return AppState.I.quark.createFolder(parentId, name);
+      case UploadProvider.uc:
+        return UcState.I.client.createFolder(parentId, name);
+      case UploadProvider.xunlei:
+        return XunleiState.I.client
+            .createFolder(parentId, name, space: task.space);
+      case UploadProvider.netdisk123:
+        return Netdisk123State.I.client.createFolder(parentId, name);
+      case UploadProvider.c139:
+        return C139State.I.client.createFolder(parentId, name);
+    }
   }
 
   static String _basename(String path) {

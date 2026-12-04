@@ -727,6 +727,31 @@ class Netdisk123Client {
     }
   }
 
+  /// 新建文件夹，返回新目录 id。
+  Future<String> createFolder(String parentId, String name) async {
+    final json = await _request('POST', '$_apiBase/file/upload_request', {
+      'driveId': 0,
+      'parentFileId': int.tryParse(parentId) ?? 0,
+      'fileName': name,
+      'size': 0,
+      'type': 1,
+      'etag': '',
+      'duplicate': 1,
+      'NotReuse': true,
+      'RequestSource': null,
+    });
+    final data = json['data'];
+    final info = data is Map ? data['Info'] : null;
+    final id = (info is Map ? info['FileId']?.toString() : null) ??
+        (data is Map ? data['FileId']?.toString() : null) ??
+        (data is Map ? data['fileId']?.toString() : null) ??
+        '';
+    if (id.isEmpty || id == '0') {
+      throw Netdisk123Exception(-1, '创建文件夹失败');
+    }
+    return id;
+  }
+
   /// 重命名（`POST /b/api/file/rename`）。
   Future<void> renameFile(String id, String newName) async {
     await _request('POST', '$_apiBase/file/rename', {

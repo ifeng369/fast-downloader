@@ -14,6 +14,7 @@ import 'pages/drive/drive_hub_page.dart';
 import 'pages/me/me_page.dart';
 import 'pages/parse/parse_page.dart';
 import 'state/app_state.dart';
+import 'state/c139_state.dart';
 import 'state/download_manager.dart';
 import 'state/netdisk123_state.dart';
 import 'state/share_inbox.dart';
@@ -81,6 +82,7 @@ class _QuarkLiteAppState extends State<QuarkLiteApp>
     unawaited(XunleiState.I.init());
     unawaited(UcState.I.init());
     unawaited(Netdisk123State.I.init());
+    unawaited(C139State.I.init());
     unawaited(AutoUpdater.init(currentVersion: UpdateChecker.currentVersion));
     unawaited(_bootEngine());
     DownloadManager.I.startPolling();
