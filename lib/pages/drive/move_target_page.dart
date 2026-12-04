@@ -60,7 +60,7 @@ class _MoveTargetPageState extends State<MoveTargetPage> {
   void _enterDir(QuarkFile dir) {
     if (widget.movedFids.contains(dir.fid)) return;
     setState(() {
-      _crumbs.add((_dirFid, dir.fileName));
+      _crumbs.add((dir.fid, dir.fileName));
       _dirFid = dir.fid;
       _files = [];
       _loading = true;
@@ -167,6 +167,7 @@ class _MoveTargetPageState extends State<MoveTargetPage> {
         final blocked = widget.movedFids.contains(dir.fid);
         final colors = MiuixTheme.of(context).colors;
         return StaggeredFileItem(index: i, child: MiuixCard(
+          colors: appListCardColors(context),
           onPressed: blocked ? null : () => _enterDir(dir),
           child: Container(
             padding: const EdgeInsets.all(12),
@@ -183,7 +184,7 @@ class _MoveTargetPageState extends State<MoveTargetPage> {
                         ? colors.onSurfaceSecondary
                         : colors.onSurfaceContainer,
                     fontSize: 14,
-                    fontWeight: FontWeight.w500,
+                    fontWeight: FontWeight.w400,
                   ),
                 ),
                 MiuixIcon(

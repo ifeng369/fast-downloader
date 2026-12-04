@@ -366,6 +366,7 @@ class _UploadsPageState extends State<UploadsPage>
     final colors = MiuixTheme.of(context).colors;
 
     return MiuixCard(
+      colors: appListCardColors(context),
       onPressed: () {
         if (_selectMode) {
           _toggleSelect(task);

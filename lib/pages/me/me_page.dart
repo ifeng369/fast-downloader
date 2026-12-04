@@ -62,6 +62,7 @@ class MePage extends StatelessWidget {
 
   Widget _buildAccountCard(BuildContext context, AppState app) {
     return MiuixCard(
+      colors: appListCardColors(context),
       child: Column(
         children: [
           _buildAccountRow(
@@ -255,6 +256,7 @@ class MePage extends StatelessWidget {
           enabled: enabled,
         );
     return MiuixCard(
+      colors: appListCardColors(context),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -446,6 +448,7 @@ class MePage extends StatelessWidget {
 
   Widget _buildAboutCard(BuildContext context) {
     return MiuixCard(
+      colors: appListCardColors(context),
       child: Column(mainAxisSize: MainAxisSize.min, children: [
           _buildSettingsRow(
             context,

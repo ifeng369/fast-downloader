@@ -199,7 +199,7 @@ class _DrivePageState extends State<DrivePage>
 
   Future<void> _enterDir(QuarkFile dir) async {
     setState(() {
-      _crumbs.add((_pdirFid, _currentName));
+      _crumbs.add((dir.fid, dir.fileName));
       _pdirFid = dir.fid;
       _currentName = dir.fileName;
       _files = [];
@@ -682,6 +682,7 @@ class _DrivePageState extends State<DrivePage>
     final selected = _selected.contains(file.fid);
     final colors = MiuixTheme.of(context).colors;
     return MiuixCard(
+      colors: appListCardColors(context),
       onPressed: () {
         if (_selectMode) {
           _toggleSelect(file);
@@ -708,7 +709,7 @@ class _DrivePageState extends State<DrivePage>
                     overflow: TextOverflow.ellipsis,
                     color: colors.onSurfaceContainer,
                     fontSize: 14,
-                    fontWeight: FontWeight.w500,
+                    fontWeight: FontWeight.w400,
                   ),
                   const SizedBox(height: 4),
                   MiuixText(

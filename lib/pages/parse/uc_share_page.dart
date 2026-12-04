@@ -75,7 +75,7 @@ class _UcSharePageState extends State<UcSharePage> {
 
   void _enterDir(UcShareFile dir) {
     setState(() {
-      _crumbs.add((_parentFid, _currentName));
+      _crumbs.add((dir.fid, dir.fileName));
       _parentFid = dir.fid;
       _currentName = dir.fileName;
       _files = [];
@@ -388,6 +388,7 @@ class _UcSharePageState extends State<UcSharePage> {
     final selected = _selected.contains(file.fid);
     final colors = MiuixTheme.of(context).colors;
     return MiuixCard(
+      colors: appListCardColors(context),
       onPressed: () {
         if (_selectMode) {
           _toggleSelect(file);
@@ -414,7 +415,7 @@ class _UcSharePageState extends State<UcSharePage> {
                     overflow: TextOverflow.ellipsis,
                     color: colors.onSurfaceContainer,
                     fontSize: 14,
-                    fontWeight: FontWeight.w500,
+                    fontWeight: FontWeight.w400,
                   ),
                   const SizedBox(height: 4),
                   MiuixText(

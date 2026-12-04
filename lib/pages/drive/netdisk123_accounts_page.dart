@@ -123,6 +123,7 @@ class _Netdisk123AccountsPageState extends State<Netdisk123AccountsPage> {
                               return StaggeredFileItem(
                                 index: i,
                                 child: MiuixCard(
+                                  colors: appListCardColors(context),
                                   onPressed: () async {
                                     if (!isActive) await Netdisk123State.I.setActive(a.id);
                                     if (!context.mounted) return;

@@ -324,6 +324,7 @@ class _ShareFilesPageState extends State<ShareFilesPage> {
     final selected = _selected.contains(file.fid);
     final colors = MiuixTheme.of(context).colors;
     return MiuixCard(
+      colors: appListCardColors(context),
       onPressed: () {
         if (_selectMode) {
           _toggleSelect(file);
@@ -350,7 +351,7 @@ class _ShareFilesPageState extends State<ShareFilesPage> {
                     overflow: TextOverflow.ellipsis,
                     color: colors.onSurfaceContainer,
                     fontSize: 14,
-                    fontWeight: FontWeight.w500,
+                    fontWeight: FontWeight.w400,
                   ),
                   const SizedBox(height: 4),
                   MiuixText(

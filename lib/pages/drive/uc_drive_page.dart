@@ -89,7 +89,7 @@ class _UcDrivePageState extends State<UcDrivePage> {
 
   void _enterDir(UcFile dir) {
     setState(() {
-      _crumbs.add((_parentFid, _currentName));
+      _crumbs.add((dir.fid, dir.fileName));
       _parentFid = dir.fid;
       _currentName = dir.fileName;
       _files = [];
@@ -463,6 +463,7 @@ class _UcDrivePageState extends State<UcDrivePage> {
     final selected = _selected.contains(file.fid);
     final colors = MiuixTheme.of(context).colors;
     return MiuixCard(
+      colors: appListCardColors(context),
       onPressed: () {
         if (_selectMode) {
           _toggleSelect(file);
@@ -489,7 +490,7 @@ class _UcDrivePageState extends State<UcDrivePage> {
                     overflow: TextOverflow.ellipsis,
                     color: colors.onSurfaceContainer,
                     fontSize: 14,
-                    fontWeight: FontWeight.w500,
+                    fontWeight: FontWeight.w400,
                   ),
                   const SizedBox(height: 4),
                   MiuixText(

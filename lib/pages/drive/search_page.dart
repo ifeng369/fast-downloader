@@ -241,6 +241,7 @@ class _SearchPageState extends State<SearchPage> {
   Widget _buildItem(QuarkFile file) {
     final colors = MiuixTheme.of(context).colors;
     return MiuixCard(
+      colors: appListCardColors(context),
       onPressed: () {
         if (file.isDir) {
           Navigator.of(context).push(MaterialPageRoute(
@@ -276,7 +277,7 @@ class _SearchPageState extends State<SearchPage> {
                     overflow: TextOverflow.ellipsis,
                     color: colors.onSurfaceContainer,
                     fontSize: 14,
-                    fontWeight: FontWeight.w500,
+                    fontWeight: FontWeight.w400,
                   ),
                   const SizedBox(height: 4),
                   MiuixText(

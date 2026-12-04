@@ -9,6 +9,20 @@ import 'miuix_label_field.dart';
 
 export 'miuix_label_field.dart';
 
+/// 列表/内容卡片统一配色：浅色模式纯白，深色模式沿用 Miuix 的容器色。
+///
+/// 直接用 [Theme.of] 判断亮度会和 Miuix 主题不一致（例如系统深色、App 浅色），
+/// 导致浅色下卡片退回 `surfaceContainer`（#EDEDF4）。
+MiuixCardColors appListCardColors(BuildContext context) {
+  final theme = MiuixTheme.of(context);
+  return MiuixCardColors(
+    color: theme.brightness == Brightness.dark
+        ? theme.colors.surfaceContainer
+        : Colors.white,
+    contentColor: theme.colors.onSurfaceContainer,
+  );
+}
+
 /// 全局 Miuix Snackbar 便捷入口。
 class MiuixToast {
   MiuixToast._();

@@ -78,7 +78,7 @@ class _XunleiDrivePageState extends State<XunleiDrivePage> {
 
   void _enterDir(XunleiFile dir) {
     setState(() {
-      _crumbs.add((_parentId, _space, _currentName));
+      _crumbs.add((dir.id, dir.space, dir.name));
       _parentId = dir.id;
       _space = dir.space;
       _currentName = dir.name;
@@ -421,6 +421,7 @@ class _XunleiDrivePageState extends State<XunleiDrivePage> {
     final selected = _selected.contains(file.id);
     final colors = MiuixTheme.of(context).colors;
     return MiuixCard(
+      colors: appListCardColors(context),
       onPressed: () {
         if (_selectMode) {
           _toggleSelect(file);
@@ -447,7 +448,7 @@ class _XunleiDrivePageState extends State<XunleiDrivePage> {
                     overflow: TextOverflow.ellipsis,
                     color: colors.onSurfaceContainer,
                     fontSize: 14,
-                    fontWeight: FontWeight.w500,
+                    fontWeight: FontWeight.w400,
                   ),
                   const SizedBox(height: 4),
                   MiuixText(

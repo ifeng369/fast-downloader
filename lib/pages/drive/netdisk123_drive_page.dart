@@ -81,7 +81,7 @@ class _Netdisk123DrivePageState extends State<Netdisk123DrivePage> {
 
   void _enterDir(Netdisk123File dir) {
     setState(() {
-      _crumbs.add((_parentId, _currentName));
+      _crumbs.add((dir.id, dir.name));
       _parentId = dir.id;
       _currentName = dir.name;
       _files = [];
@@ -545,6 +545,7 @@ class _Netdisk123DrivePageState extends State<Netdisk123DrivePage> {
     final selected = _selected.contains(file.id);
     final colors = MiuixTheme.of(context).colors;
     return MiuixCard(
+      colors: appListCardColors(context),
       onPressed: () {
         if (_selectMode) {
           _toggleSelect(file);
@@ -571,7 +572,7 @@ class _Netdisk123DrivePageState extends State<Netdisk123DrivePage> {
                     overflow: TextOverflow.ellipsis,
                     color: colors.onSurfaceContainer,
                     fontSize: 14,
-                    fontWeight: FontWeight.w500,
+                    fontWeight: FontWeight.w400,
                   ),
                   const SizedBox(height: 4),
                   MiuixText(
