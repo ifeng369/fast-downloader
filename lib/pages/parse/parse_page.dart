@@ -516,8 +516,16 @@ class _ParsePageState extends State<ParsePage> {
     final colors = MiuixTheme.of(context).colors;
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
-      child: MiuixCard(onPressed: () async { _urlController.text = url; _pwdController.text = pwd; await _parse(); }, child: Padding(padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12), child: Row(
+      child: MiuixCard(
         colors: appListCardColors(context),
+        onPressed: () async {
+          _urlController.text = url;
+          _pwdController.text = pwd;
+          await _parse();
+        },
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          child: Row(
             children: [
               Container(
                 width: 36,
