@@ -512,7 +512,7 @@ class _DrivePageState extends State<DrivePage>
     final colors = MiuixTheme.of(context).colors;
     return MiuixScaffold(
       topBar: MiuixTopAppBar(
-        title: '夸克网盘',
+        title: _selectMode ? '已选 ${_selected.length} 项' : '夸克网盘',
         navigationIcon: _selectMode
             ? null
             : MiuixIconButton(
@@ -600,6 +600,37 @@ class _DrivePageState extends State<DrivePage>
   Widget _buildSelectBar() {
     final count = _selected.length;
     final colors = MiuixTheme.of(context).colors;
+    final actions = <Widget>[
+      if (count == 1)
+        appCompactTextButton(
+          '重命名',
+          onPressed: _busy
+              ? null
+              : () {
+                  final file =
+                      _files.firstWhere((f) => f.fid == _selected.first);
+                  _renameFile(file);
+                },
+          color: colors.primary,
+        ),
+      appCompactTextButton(
+        '删除',
+        onPressed:
+            _busy || count == 0 ? null : () => _deleteFiles(_selected),
+        color: AppColors.red,
+      ),
+      appCompactTextButton(
+        '移动到',
+        onPressed:
+            _busy || count == 0 ? null : () => _moveFiles(_selected),
+        color: colors.primary,
+      ),
+      appCompactTextButton(
+        _downloading ? '下载中' : '下载($count)',
+        onPressed: _downloading || count == 0 ? null : _batchDownload,
+        color: colors.primary,
+      ),
+    ];
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
       decoration: BoxDecoration(
@@ -610,37 +641,10 @@ class _DrivePageState extends State<DrivePage>
         top: false,
         child: Row(
           children: [
-            MiuixText('已选 $count 项',
-                fontSize: 14, color: colors.onSurfaceContainer),
-            const Spacer(),
-            if (count == 1) ...[
-              appCompactTextButton(
-                '重命名',
-                onPressed: _busy ? null : () {
-                  final file = _files.firstWhere((f) => f.fid == _selected.first);
-                  _renameFile(file);
-                },
-                color: colors.primary,
-              ),
-              const SizedBox(width: 6),
+            for (var i = 0; i < actions.length; i++) ...[
+              if (i > 0) const SizedBox(width: 8),
+              Expanded(child: actions[i]),
             ],
-            appCompactTextButton(
-              '删除',
-              onPressed: _busy || count == 0 ? null : () => _deleteFiles(_selected),
-              color: AppColors.red,
-            ),
-            const SizedBox(width: 6),
-            appCompactTextButton(
-              '移动到',
-              onPressed: _busy || count == 0 ? null : () => _moveFiles(_selected),
-              color: colors.primary,
-            ),
-            const SizedBox(width: 6),
-            appCompactTextButton(
-              _downloading ? '下载中' : '下载($count)',
-              onPressed: _downloading || count == 0 ? null : _batchDownload,
-              color: colors.primary,
-            ),
           ],
         ),
       ),

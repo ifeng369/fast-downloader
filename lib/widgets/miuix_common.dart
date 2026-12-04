@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_miuix/miuix.dart';
 
@@ -29,6 +30,7 @@ MiuixTextButton appCompactTextButton(
   required VoidCallback? onPressed,
   Color? color,
   Color? contentColor,
+  double cornerRadius = 8,
 }) {
   final fg = contentColor ?? Colors.white;
   return MiuixTextButton(
@@ -36,6 +38,7 @@ MiuixTextButton appCompactTextButton(
     onPressed: onPressed,
     minWidth: 0,
     minHeight: 32,
+    cornerRadius: cornerRadius,
     insideMargin: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
     colors: color == null
         ? null
@@ -49,9 +52,16 @@ MiuixTextButton appCompactTextButton(
 }
 
 /// 全局 Miuix Snackbar 便捷入口。
+///
+/// Android 上改为屏幕中央浮层提示：底部 Snackbar 会挡住底部导航按钮。
 class MiuixToast {
   MiuixToast._();
   static void show(String msg, {String? actionLabel, VoidCallback? onAction}) {
+    if (defaultTargetPlatform == TargetPlatform.android &&
+        actionLabel == null) {
+      _CenterToast.show(msg);
+      return;
+    }
     final host = SnackbarRegistry.globalHost;
     if (actionLabel != null && onAction != null) {
       host.showSnackbar(msg, actionLabel: actionLabel).then((r) {
@@ -60,6 +70,137 @@ class MiuixToast {
     } else {
       host.showSnackbar(msg);
     }
+  }
+}
+
+/// Android 居中提示浮层，显示在根 Navigator 的 Overlay 上。
+class _CenterToast {
+  static OverlayEntry? _entry;
+
+  static void show(String message) {
+    final overlay = appNavigatorKey.currentState?.overlay;
+    if (overlay == null) {
+      SnackbarRegistry.globalHost.showSnackbar(message);
+      return;
+    }
+
+    if (_entry?.mounted ?? false) {
+      _entry!.remove();
+    }
+    _entry = null;
+
+    late OverlayEntry entry;
+    entry = OverlayEntry(
+      builder: (_) => _CenterToastView(
+        message: message,
+        onDismissed: () {
+          if (identical(_entry, entry)) {
+            if (entry.mounted) entry.remove();
+            _entry = null;
+          }
+        },
+      ),
+    );
+    _entry = entry;
+    overlay.insert(entry);
+  }
+}
+
+class _CenterToastView extends StatefulWidget {
+  final String message;
+  final VoidCallback onDismissed;
+
+  const _CenterToastView({
+    required this.message,
+    required this.onDismissed,
+  });
+
+  @override
+  State<_CenterToastView> createState() => _CenterToastViewState();
+}
+
+class _CenterToastViewState extends State<_CenterToastView>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+  late final Animation<double> _opacity;
+  late final Animation<double> _scale;
+  Timer? _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 160),
+    );
+    final curved = CurvedAnimation(
+      parent: _controller,
+      curve: Curves.easeOutCubic,
+    );
+    _opacity = curved;
+    _scale = Tween<double>(begin: 0.94, end: 1).animate(curved);
+    _controller.forward();
+    _timer = Timer(const Duration(milliseconds: 1800), _dismiss);
+  }
+
+  void _dismiss() {
+    if (!mounted) return;
+    _controller.reverse().whenComplete(() {
+      if (mounted) widget.onDismissed();
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = MiuixTheme.of(context).brightness == Brightness.dark;
+    return Positioned.fill(
+      child: IgnorePointer(
+        child: Center(
+          child: FadeTransition(
+            opacity: _opacity,
+            child: ScaleTransition(
+              scale: _scale,
+              child: Container(
+                constraints: const BoxConstraints(maxWidth: 320),
+                margin: const EdgeInsets.symmetric(horizontal: 40),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+                decoration: BoxDecoration(
+                  color: isDark
+                      ? const Color(0xF21B1B21)
+                      : const Color(0xF2333333),
+                  borderRadius: BorderRadius.circular(14),
+                  boxShadow: const [
+                    BoxShadow(
+                      color: Color(0x33000000),
+                      blurRadius: 18,
+                      offset: Offset(0, 6),
+                    ),
+                  ],
+                ),
+                child: Text(
+                  widget.message,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 14,
+                    height: 1.35,
+                    decoration: TextDecoration.none,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }
 
