@@ -6,6 +6,7 @@ import '../../state/app_state.dart';
 import '../../state/download_manager.dart';
 import '../../state/download_service.dart';
 import '../../state/upload_manager.dart';
+import '../../utils/upload_refresh_mixin.dart';
 import '../../state/xunlei_state.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/app_logger.dart';
@@ -37,7 +38,8 @@ class XunleiDrivePage extends StatefulWidget {
   State<XunleiDrivePage> createState() => _XunleiDrivePageState();
 }
 
-class _XunleiDrivePageState extends State<XunleiDrivePage> {
+class _XunleiDrivePageState extends State<XunleiDrivePage>
+    with UploadRefreshMixin<XunleiDrivePage> {
   List<XunleiFile> _files = [];
   late String _parentId;
   late String _space;
@@ -64,8 +66,18 @@ class _XunleiDrivePageState extends State<XunleiDrivePage> {
     if (_parentId != XunleiClient.rootParentId) {
       _crumbs.add((_parentId, _space, _currentName));
     }
+    attachUploadRefresh();
     _load();
   }
+
+  @override
+  bool shouldRefreshForUpload(UploadTask task) =>
+      task.provider == UploadProvider.xunlei &&
+      task.targetId == _parentId &&
+      task.space == _space;
+
+  @override
+  Future<void> refreshAfterUpload() => _load();
 
   void _openSearch() {
     Navigator.of(context).push(MaterialPageRoute(

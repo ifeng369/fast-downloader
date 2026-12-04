@@ -8,6 +8,7 @@ import '../../state/download_manager.dart';
 import '../../state/download_service.dart';
 import '../../state/uc_state.dart';
 import '../../state/upload_manager.dart';
+import '../../utils/upload_refresh_mixin.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/app_logger.dart';
 import '../../utils/format.dart';
@@ -32,7 +33,8 @@ class UcDrivePage extends StatefulWidget {
   State<UcDrivePage> createState() => _UcDrivePageState();
 }
 
-class _UcDrivePageState extends State<UcDrivePage> {
+class _UcDrivePageState extends State<UcDrivePage>
+    with UploadRefreshMixin<UcDrivePage> {
   List<UcFile> _files = [];
   late String _parentFid;
   late String _currentName;
@@ -58,8 +60,16 @@ class _UcDrivePageState extends State<UcDrivePage> {
     if (_parentFid != UcClient.rootFid) {
       _crumbs.add((_parentFid, _currentName));
     }
+    attachUploadRefresh();
     _load();
   }
+
+  @override
+  bool shouldRefreshForUpload(UploadTask task) =>
+      task.provider == UploadProvider.uc && task.targetId == _parentFid;
+
+  @override
+  Future<void> refreshAfterUpload() => _load();
 
   void _openSearch() {
     Navigator.of(context).push(MaterialPageRoute(

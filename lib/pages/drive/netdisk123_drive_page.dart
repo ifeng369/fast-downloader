@@ -7,6 +7,7 @@ import '../../state/download_manager.dart';
 import '../../state/download_service.dart';
 import '../../state/netdisk123_state.dart';
 import '../../state/upload_manager.dart';
+import '../../utils/upload_refresh_mixin.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/upload_picker.dart';
 import 'move_target_page.dart';
@@ -33,7 +34,8 @@ class Netdisk123DrivePage extends StatefulWidget {
   State<Netdisk123DrivePage> createState() => _Netdisk123DrivePageState();
 }
 
-class _Netdisk123DrivePageState extends State<Netdisk123DrivePage> {
+class _Netdisk123DrivePageState extends State<Netdisk123DrivePage>
+    with UploadRefreshMixin<Netdisk123DrivePage> {
   List<Netdisk123File> _files = [];
   late String _parentId;
   late String _currentName;
@@ -58,8 +60,17 @@ class _Netdisk123DrivePageState extends State<Netdisk123DrivePage> {
     if (_parentId != Netdisk123Client.rootParentId) {
       _crumbs.add((_parentId, _currentName));
     }
+    attachUploadRefresh();
     _load();
   }
+
+  @override
+  bool shouldRefreshForUpload(UploadTask task) =>
+      task.provider == UploadProvider.netdisk123 &&
+      task.targetId == _parentId;
+
+  @override
+  Future<void> refreshAfterUpload() => _load();
 
   void _openSearch() {
     Navigator.of(context).push(MaterialPageRoute(

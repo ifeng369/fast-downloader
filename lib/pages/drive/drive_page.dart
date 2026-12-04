@@ -10,6 +10,7 @@ import '../../state/app_state.dart';
 import '../../state/download_manager.dart';
 import '../../state/download_service.dart';
 import '../../state/upload_manager.dart';
+import '../../utils/upload_refresh_mixin.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/format.dart';
 import '../../utils/permission.dart';
@@ -37,7 +38,7 @@ class DrivePage extends StatefulWidget {
 }
 
 class _DrivePageState extends State<DrivePage>
-    with AutomaticKeepAliveClientMixin {
+    with AutomaticKeepAliveClientMixin, UploadRefreshMixin<DrivePage> {
   List<QuarkFile> _files = [];
   late String _pdirFid = widget.initialDirFid;
   late String _currentName = widget.initialName;
@@ -63,6 +64,7 @@ class _DrivePageState extends State<DrivePage>
   void initState() {
     super.initState();
     AppState.I.addListener(_onLoginChanged);
+    attachUploadRefresh();
     _load();
     if (!kIsWeb && Platform.isWindows) {
       _dropChannel.setMethodCallHandler(_onDrop);
@@ -74,6 +76,13 @@ class _DrivePageState extends State<DrivePage>
     AppState.I.removeListener(_onLoginChanged);
     super.dispose();
   }
+
+  @override
+  bool shouldRefreshForUpload(UploadTask task) =>
+      task.provider == UploadProvider.quark && task.targetId == _pdirFid;
+
+  @override
+  Future<void> refreshAfterUpload() => _load();
 
   Future<dynamic> _onDrop(MethodCall call) async {
     if (call.method != 'onDropped') return null;
