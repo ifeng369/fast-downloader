@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_miuix/miuix.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../api/aliyun_client.dart';
 import '../../api/netdisk123_client.dart';
 import '../../api/quark_client.dart';
 import '../../api/xunlei_client.dart';
@@ -19,6 +20,7 @@ import '../../widgets/miuix_common.dart';
 import '../../widgets/page_title_sliver.dart';
 import '../drive/netdisk123_accounts_page.dart';
 import '../drive/xunlei_drive_page.dart';
+import 'aliyun_share_page.dart';
 import 'netdisk123_share_page.dart';
 import 'share_files_page.dart';
 import 'uc_share_page.dart';
@@ -274,7 +276,28 @@ class _ParsePageState extends State<ParsePage> {
     }
 
     if (_detectType(url) == ShareType.aliyun) {
-      _toast('阿里云盘分享已识别，浏览/下载能力待接入');
+      final (shareId, pwd) = AliyunClient.parseShareUrl(url);
+      if (shareId.isEmpty) {
+        _toast('无法识别的阿里云盘分享链接');
+        return;
+      }
+      setState(() => _parsing = true);
+      try {
+        await AliyunClient().getShareByAnonymous(shareId);
+        final token = await AliyunClient().getShareToken(shareId, pwd);
+        if (token.isEmpty) {
+          _toast('获取分享 token 失败');
+          return;
+        }
+        if (!mounted) return;
+        Navigator.of(context).push(MaterialPageRoute(
+          builder: (_) => AliyunSharePage(shareId: shareId, sharePwd: pwd),
+        ));
+      } catch (e) {
+        _toast('阿里云盘分享解析失败: $e');
+      } finally {
+        if (mounted) setState(() => _parsing = false);
+      }
       return;
     }
     if (_detectType(url) == ShareType.tianyi) {
