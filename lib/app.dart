@@ -400,7 +400,7 @@ class _RootPageState extends State<RootPage> {
                   ],
                 ),
                 if (defaultTargetPlatform == TargetPlatform.windows)
-                  const _WindowsStatusCorner(bottom: 12),
+                  _WindowsStatusCorner(bottom: 12, showVersion: useRail),
               ],
             ),
           );
@@ -415,7 +415,7 @@ class _RootPageState extends State<RootPage> {
               children: [
                 content,
                 if (defaultTargetPlatform == TargetPlatform.windows)
-                  const _WindowsStatusCorner(bottom: 12),
+                  _WindowsStatusCorner(bottom: 12, showVersion: useRail),
               ],
             ),
             bottomNavigationBar: Container(
@@ -481,8 +481,12 @@ class _RootPageState extends State<RootPage> {
 /// 版本号固定在底部；有下载速度时，速度显示在版本号上方 5 行处。
 class _WindowsStatusCorner extends StatelessWidget {
   final double bottom;
+  final bool showVersion;
 
-  const _WindowsStatusCorner({required this.bottom});
+  const _WindowsStatusCorner({
+    required this.bottom,
+    this.showVersion = true,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -499,27 +503,32 @@ class _WindowsStatusCorner extends StatelessWidget {
                 .toList();
             final speed =
                 running.fold<int>(0, (sum, task) => sum + task.speed);
-            return Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                if (running.isNotEmpty) ...[
-                  MiuixText(
-                    formatSpeed(speed),
-                    fontSize: 11,
-                    textAlign: TextAlign.center,
-                    color: colors.primary,
-                  ),
-                  // 与版本号之间留两行间距。
-                  const SizedBox(height: 28),
+            return SizedBox(
+              width: 100,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  if (running.isNotEmpty) ...[
+                    MiuixText(
+                      formatSpeed(speed),
+                      fontSize: 11,
+                      textAlign: TextAlign.center,
+                      color: colors.primary,
+                    ),
+                    if (showVersion)
+                      // 与版本号之间留两行间距。
+                      const SizedBox(height: 28),
+                  ],
+                  if (showVersion)
+                    MiuixText(
+                      'v${UpdateChecker.currentVersion}',
+                      fontSize: 11,
+                      textAlign: TextAlign.center,
+                      color: colors.onSurfaceSecondary,
+                    ),
                 ],
-                MiuixText(
-                  'v${UpdateChecker.currentVersion}',
-                  fontSize: 11,
-                  textAlign: TextAlign.center,
-                  color: colors.onSurfaceSecondary,
-                ),
-              ],
+              ),
             );
           },
         ),

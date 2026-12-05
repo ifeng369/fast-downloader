@@ -283,7 +283,7 @@ class WeiyunClient {
         statusCode: resp.statusCode,
       );
     }
-    final env = map['data'] ?? map['result'];
+    final env = map['data'] ?? map['result'] ?? map;
     if (env is! Map) return <String, dynamic>{};
     final envMap = env.cast<String, dynamic>();
     final header = envMap['rsp_header'];
