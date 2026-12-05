@@ -386,6 +386,7 @@ class _RootPageState extends State<RootPage> {
                       selectedLabelTextStyle: TextStyle(color: primary, fontWeight: FontWeight.w600),
                       unselectedLabelTextStyle: TextStyle(color: onSurfaceVariant),
                       labelType: NavigationRailLabelType.all,
+                      leading: const SizedBox(height: 24),
                       destinations: [
                         for (var i = 0; i < navItems.length; i++)
                           NavigationRailDestination(
@@ -503,32 +504,33 @@ class _WindowsStatusCorner extends StatelessWidget {
                 .toList();
             final speed =
                 running.fold<int>(0, (sum, task) => sum + task.speed);
-            return SizedBox(
-              width: 100,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                  if (running.isNotEmpty) ...[
-                    MiuixText(
+            return Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                if (running.isNotEmpty) ...[
+                  Center(
+                    child: MiuixText(
                       formatSpeed(speed),
                       fontSize: 11,
                       textAlign: TextAlign.center,
                       color: colors.primary,
                     ),
-                    if (showVersion)
-                      // 与版本号之间留两行间距。
-                      const SizedBox(height: 28),
-                  ],
+                  ),
                   if (showVersion)
-                    MiuixText(
+                    // 与版本号之间留两行间距。
+                    const SizedBox(height: 28),
+                ],
+                if (showVersion)
+                  Center(
+                    child: MiuixText(
                       'v${UpdateChecker.currentVersion}',
                       fontSize: 11,
                       textAlign: TextAlign.center,
                       color: colors.onSurfaceSecondary,
                     ),
-                ],
-              ),
+                  ),
+              ],
             );
           },
         ),

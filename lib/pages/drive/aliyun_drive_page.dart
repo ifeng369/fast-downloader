@@ -19,6 +19,7 @@ import '../../widgets/file_list_anim.dart';
 import '../../widgets/miuix_common.dart';
 import '../../widgets/netdisk_logo.dart';
 import '../login/aliyun_login_page.dart';
+import '../login/web_login_page.dart';
 import 'move_target_page.dart';
 import 'other_search_page.dart';
 import 'drive_nav.dart';
@@ -81,6 +82,20 @@ class _AliyunDrivePageState extends State<AliyunDrivePage>
 
   Future<void> _load() async {
     if (!AliyunState.I.isLoggedIn) {
+      // 登录态已过期：自动打开网页登录并尝试从网页同步 token
+      if (mounted) {
+        final ok = await Navigator.of(context).push<bool>(
+          MaterialPageRoute(
+            builder: (_) => const WebLoginPage(provider: WebLoginProvider.aliyun),
+          ),
+        );
+        if (ok == true && mounted) {
+          await AliyunState.I.init();
+          await _load();
+          return;
+        }
+      }
+      if (!mounted) return;
       setState(() {
         _files = [];
         _error = '未登录';
