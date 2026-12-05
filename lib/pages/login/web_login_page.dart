@@ -75,10 +75,8 @@ class _WebLoginPageState extends State<WebLoginPage> {
   static const double _zoomStep = 0.2;
 
   /// 终端模式：true = 手机端 H5 登录页，false = PC 端登录页。
-  /// 默认沿用各平台推荐值（天翼走 H5；微云 H5 只提供 QQ/微信快捷登录，
-  /// WebView 无法处理其自定义 scheme，所以默认 PC 页面，可手动切换）。
-  late bool _mobileMode = _isTianyi ||
-      (_isPan123 && !kIsWeb && Platform.isAndroid);
+  /// 默认统一使用 PC 登录页（兼容性最好），需要时可在右上角切换到手机端。
+  bool _mobileMode = false;
 
   bool get _isUc => widget.provider == WebLoginProvider.uc;
   bool get _isPan123 => widget.provider == WebLoginProvider.netdisk123;
@@ -241,7 +239,7 @@ class _WebLoginPageState extends State<WebLoginPage> {
     // 会和 UA-CH / navigator.platform 冲突，被判异常环境（验证码登录报「无痕验证失败」）。
     // 这里改用与设备自洽的 UA，站点会走官方 H5 登录页（同样支持验证码登录）。
     var ua = _ua;
-    if (_isPan123 && _mobileMode) {
+    if (_isPan123) {
       final real = await _deviceConsistentUa(controller);
       if (real != null) ua = real;
     }
@@ -360,7 +358,7 @@ class _WebLoginPageState extends State<WebLoginPage> {
     try {
       if (android != null) {
         var ua = _ua;
-        if (_isPan123 && _mobileMode) {
+        if (_isPan123) {
           final real = await _deviceConsistentUa(android);
           if (real != null) ua = real;
         }
