@@ -24,6 +24,7 @@ class AutoUpdater {
   static String? _pendingFile;
   static String? _pendingVersion;
   static bool _loaded = false;
+  static Future<void>? _initFuture;
 
   /// 当前运行版本，用于避免把「已安装的版本」再装一遍
   static String _currentVersion = '';
@@ -38,22 +39,30 @@ class AutoUpdater {
   static String? _retryPath;
 
   /// 读取持久化的待安装记录（应用重启后仍能续上）
-  static Future<void> init({String? currentVersion}) async {
+  static Future<void> init({String? currentVersion}) {
     if (currentVersion != null && currentVersion.isNotEmpty) {
       _currentVersion = currentVersion;
     }
+    return _initFuture ??= _doInit();
+  }
+
+  static Future<void> _doInit() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      _pendingFile = prefs.getString(_kFile);
-      _pendingVersion = prefs.getString(_kVersion);
+      // 只有当 markPending 还没写入时才覆盖，避免与添加下载任务竞态
+      if (_pendingFile == null) {
+        _pendingFile = prefs.getString(_kFile);
+        _pendingVersion = prefs.getString(_kVersion);
+      }
       if (_pendingFile != null) {
-        AppLogger.I.i('update', '待安装更新包: $_pendingFile（$_pendingVersion）');
+        AppLogger.I.i('update', '����װ�°�: $_pendingFile��$_pendingVersion��');
       }
     } catch (e) {
-      AppLogger.I.w('update', '读取待安装记录失败: $e');
+      AppLogger.I.w('update', '��ȡ����װ��¼ʧ��: $e');
     }
     _loaded = true;
   }
+
 
   /// 是否有同一版本的更新包等待下载/安装（避免每次启动重复弹窗）
   static bool isPendingVersion(String version) =>
@@ -64,6 +73,7 @@ class AutoUpdater {
     required String version,
     required String fileName,
   }) async {
+    await (_initFuture ?? Future<void>.value());
     _pendingFile = fileName;
     _pendingVersion = version;
     _loaded = true;

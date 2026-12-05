@@ -48,7 +48,7 @@ class UpdateChecker {
   /// 本地直接运行时回退到下方默认值（需与 pubspec.yaml 的 version 保持一致）
   static const currentVersion = String.fromEnvironment(
     'APP_VERSION',
-    defaultValue: '1.3.64',
+    defaultValue: '1.3.65',
   );
 
   static const repo = 'ifeng369/fast-downloader';
@@ -187,6 +187,7 @@ class UpdateChecker {
   static const _skippedVersionKey = 'update_skipped_version';
   static const _deferredVersionKey = 'update_deferred_version';
   static const _deferredUntilKey = 'update_deferred_until';
+  static const _promptedVersionKey = 'update_prompted_version';
 
   /// 正在检查/弹窗中：防止连点导致重复请求与弹窗叠加
   static bool _inFlight = false;
@@ -218,6 +219,8 @@ class UpdateChecker {
         }
         return;
       }
+      // 自动检查：同一版本已经弹过一次就不再打扰（手动检查仍可弹出）
+      if (!manual && await _isPrompted(update.version)) return;
       // 该版本的更新包已在下载/等待安装：不再重复弹窗
       if (AutoUpdater.isPendingVersion(update.version)) {
         if (manual) {
@@ -225,6 +228,7 @@ class UpdateChecker {
         }
         return;
       }
+      await _savePrompted(update.version);
       final notes = update.notes.isEmpty ? '' : '\n\n${update.notes}';
       final asset = update.asset;
       final choice = await miuixChoiceDialog<String>(
@@ -316,6 +320,22 @@ class UpdateChecker {
       version: update.version,
       fileName: fileName,
     );
+  }
+
+  static Future<bool> _isPrompted(String version) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      return prefs.getString(_promptedVersionKey) == version;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static Future<void> _savePrompted(String version) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_promptedVersionKey, version);
+    } catch (_) {}
   }
 
   static Future<bool> _isDeferred(String version) async {
