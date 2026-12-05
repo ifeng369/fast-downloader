@@ -15,9 +15,12 @@ class DownloadNotifier {
   static final FlutterLocalNotificationsPlugin _local =
       FlutterLocalNotificationsPlugin();
   static bool _init = false;
-  static int _lastProgressTs = 0;
   static int _lastLiveTs = 0;
   static int _notifId = 1000;
+
+  /// 前台服务通知 ID：必须与 MainActivity 里的 LIVE_NOTIF_ID 保持一致。
+  /// 实时进度卡片用同一 ID 覆盖前台服务通知，通知栏只保留一条。
+  static const int _serviceNotificationId = 210;
   static final Map<String, GopeedStatus> _prevStatus = {};
   static int _doneCount = 0;
 
@@ -120,25 +123,22 @@ class DownloadNotifier {
       final text = '${formatSpeed(speed)}  ·  已下载 ${formatBytes(done)}';
 
       if (_isAndroid) {
-        // 状态栏/岛标签显示进度百分比（3 秒节流，避免高频 notify 卡顿）
-        if (now - _lastLiveTs >= 3000) {
-          _lastLiveTs = now;
-          _updateLive(title, text, done, total, total > 0 ? '$pct%' : '');
-        }
-
-        if (isRunning) {
-          if (now - _lastProgressTs >= 3000) {
-            _lastProgressTs = now;
-            await FlutterForegroundTask.updateService(
-              notificationTitle: title,
-              notificationText: text,
-            );
-          }
-        } else {
+        // 前台服务通知与进度卡片共用同一个通知 ID：
+        // 只启动/更新服务本身，进度一律走实时动态通知，避免通知栏出现两条。
+        if (!isRunning) {
           await FlutterForegroundTask.startService(
+            serviceId: _serviceNotificationId,
             notificationTitle: title,
             notificationText: text,
           );
+          // 等服务把前台通知贴上后再用进度卡片接管（同 ID 覆盖）
+          Future<void>.delayed(const Duration(milliseconds: 400), () {
+            _updateLive(title, text, done, total, total > 0 ? '$pct%' : '');
+          });
+          _lastLiveTs = now;
+        } else if (now - _lastLiveTs >= 3000) {
+          _lastLiveTs = now;
+          _updateLive(title, text, done, total, total > 0 ? '$pct%' : '');
         }
       }
     } else {

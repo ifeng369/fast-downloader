@@ -4,6 +4,7 @@ import android.Manifest
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Intent
 import android.graphics.Color
 import android.net.Uri
@@ -28,7 +29,9 @@ open class MainActivity : FlutterActivity() {
     private val SYS_CHANNEL = "quarklite.com/system"
     private val LIVE_CHANNEL = "quarklite.com/live"
 
-    private val LIVE_NOTIF_ID = 9001
+    // 必须与 Dart 侧 DownloadNotifier._serviceNotificationId 保持一致：
+    // 进度卡片用同一个 ID 覆盖前台服务通知，通知栏只留一条。
+    private val LIVE_NOTIF_ID = 210
     // 渠道 ID 带版本后缀：系统不会更新已存在渠道的重要性，
     // 换新 ID 确保 DEFAULT 配置真正生效（部分 ROM 要求 >= DEFAULT 才上屏）
     private val LIVE_CHANNEL_ID = "quarklite_live_v2"
@@ -177,6 +180,16 @@ open class MainActivity : FlutterActivity() {
         nm.createNotificationChannel(channel)
     }
 
+    /// 点击进度通知回到应用
+    private fun liveContentIntent(): PendingIntent? {
+        val intent = packageManager.getLaunchIntentForPackage(packageName) ?: return null
+        var flags = PendingIntent.FLAG_UPDATE_CURRENT
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            flags = flags or PendingIntent.FLAG_IMMUTABLE
+        }
+        return PendingIntent.getActivity(this, 0, intent, flags)
+    }
+
     @Suppress("DEPRECATION")
     private fun buildLiveUpdateNotification(
         title: String,
@@ -202,6 +215,7 @@ open class MainActivity : FlutterActivity() {
                 )
                 .setContentTitle(title)
                 .setContentText(text)
+                .setContentIntent(liveContentIntent())
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
                 .setCategory(Notification.CATEGORY_PROGRESS)
@@ -240,6 +254,7 @@ open class MainActivity : FlutterActivity() {
             )
             .setContentTitle(title)
             .setContentText(text)
+            .setContentIntent(liveContentIntent())
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setCategory(NotificationCompat.CATEGORY_PROGRESS)

@@ -74,6 +74,12 @@ class _WebLoginPageState extends State<WebLoginPage> {
   static const double _zoomMax = 3.0;
   static const double _zoomStep = 0.2;
 
+  /// 终端模式：true = 手机端 H5 登录页，false = PC 端登录页。
+  /// 默认沿用各平台推荐值（天翼走 H5；微云 H5 只提供 QQ/微信快捷登录，
+  /// WebView 无法处理其自定义 scheme，所以默认 PC 页面，可手动切换）。
+  late bool _mobileMode = _isTianyi ||
+      (_isPan123 && !kIsWeb && Platform.isAndroid);
+
   bool get _isUc => widget.provider == WebLoginProvider.uc;
   bool get _isPan123 => widget.provider == WebLoginProvider.netdisk123;
   bool get _isC139 => widget.provider == WebLoginProvider.c139;
@@ -95,26 +101,36 @@ class _WebLoginPageState extends State<WebLoginPage> {
     WebLoginProvider.weiyun => '网页登录腾讯微云',
   };
 
-  String get _ua => switch (widget.provider) {
-    WebLoginProvider.quark => QuarkClient.uaPc,
-    WebLoginProvider.uc => UcClient.uaPc,
-    WebLoginProvider.netdisk123 => _desktopUa,
-    WebLoginProvider.c139 => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
-    WebLoginProvider.aliyun => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
-    WebLoginProvider.tianyi => _mobileUa,
-    WebLoginProvider.weiyun => _mobileUa,
-  };
+  String get _ua {
+    if (_mobileMode) return _mobileUa;
+    return switch (widget.provider) {
+      WebLoginProvider.quark => QuarkClient.uaPc,
+      WebLoginProvider.uc => UcClient.uaPc,
+      WebLoginProvider.netdisk123 => _desktopUa,
+      WebLoginProvider.c139 => _desktopUa,
+      WebLoginProvider.aliyun => _desktopUa,
+      WebLoginProvider.tianyi => _desktopUa,
+      WebLoginProvider.weiyun => _desktopUa,
+    };
+  }
 
-  String get _loginUrl => switch (widget.provider) {
-    WebLoginProvider.quark => 'https://pan.quark.cn/',
-    WebLoginProvider.uc => 'https://drive.uc.cn/',
-    WebLoginProvider.netdisk123 => 'https://user.123pan.cn/centerlogin',
-    WebLoginProvider.c139 => 'https://yun.139.com/w/#/',
-    WebLoginProvider.aliyun => 'https://www.alipan.com/sign/in',
-    WebLoginProvider.tianyi => 'https://cloud.189.cn/api/portal/loginUrl.action?pageId=1&redirectURL=cloud.189.cn%2Fmain.action',
-    WebLoginProvider.weiyun =>
-      'https://h5.weiyun.com/wy_login?go_url=https%3A%2F%2Fwww.weiyun.com%2Fdisk',
-  };
+  String get _loginUrl {
+    if (_isWeiyun) {
+      return _mobileMode
+          ? 'https://h5.weiyun.com/wy_login?go_url=https%3A%2F%2Fwww.weiyun.com%2Fdisk'
+          : 'https://www.weiyun.com/disk';
+    }
+    return switch (widget.provider) {
+      WebLoginProvider.quark => 'https://pan.quark.cn/',
+      WebLoginProvider.uc => 'https://drive.uc.cn/',
+      WebLoginProvider.netdisk123 => 'https://user.123pan.cn/centerlogin',
+      WebLoginProvider.c139 => 'https://yun.139.com/w/#/',
+      WebLoginProvider.aliyun => 'https://www.alipan.com/sign/in',
+      WebLoginProvider.tianyi =>
+        'https://cloud.189.cn/api/portal/loginUrl.action?pageId=1&redirectURL=cloud.189.cn%2Fmain.action',
+      WebLoginProvider.weiyun => 'https://www.weiyun.com/disk',
+    };
+  }
 
   /// 登录态 cookie 名（夸克/UC 都是 Alibaba 系，均用 __pus）
   String? get _sessionCookie => switch (widget.provider) {
@@ -225,7 +241,7 @@ class _WebLoginPageState extends State<WebLoginPage> {
     // 会和 UA-CH / navigator.platform 冲突，被判异常环境（验证码登录报「无痕验证失败」）。
     // 这里改用与设备自洽的 UA，站点会走官方 H5 登录页（同样支持验证码登录）。
     var ua = _ua;
-    if (_isPan123) {
+    if (_isPan123 && _mobileMode) {
       final real = await _deviceConsistentUa(controller);
       if (real != null) ua = real;
     }
@@ -239,6 +255,26 @@ class _WebLoginPageState extends State<WebLoginPage> {
             _applyZoom();
             _maybeAutofill();
             _checkLogin();
+          },
+          onNavigationRequest: (request) {
+            final scheme =
+                (Uri.tryParse(request.url)?.scheme ?? '').toLowerCase();
+            const allowed = {
+              'http',
+              'https',
+              'about',
+              'data',
+              'blob',
+              'javascript',
+              'file',
+            };
+            if (scheme.isEmpty || allowed.contains(scheme)) {
+              return NavigationDecision.navigate;
+            }
+            // QQ/微信快捷登录会跳 wtloginmqq://、mqqapi://、weixin:// 等自定义 scheme，
+            // WebView 打不开（ERR_UNKNOWN_URL_SCHEME），这里拦截并提示改用其它方式。
+            _setStatus('已拦截 App 快捷登录，请改用账号密码或扫码登录');
+            return NavigationDecision.prevent;
           },
           onWebResourceError: (e) {
             if (e.isForMainFrame ?? true) {
@@ -313,6 +349,32 @@ class _WebLoginPageState extends State<WebLoginPage> {
     if ((next - _zoom).abs() < 0.001) return;
     setState(() => _zoom = next);
     _applyZoom();
+  }
+
+  /// 切换手机端 / PC 端登录页（首页重载，避免同一页面里混用两种 UA）
+  Future<void> _switchMode(bool mobile) async {
+    if (_mobileMode == mobile) return;
+    setState(() => _mobileMode = mobile);
+    final android = _androidController;
+    final win = _winController;
+    try {
+      if (android != null) {
+        var ua = _ua;
+        if (_isPan123 && _mobileMode) {
+          final real = await _deviceConsistentUa(android);
+          if (real != null) ua = real;
+        }
+        await android.setUserAgent(ua);
+        await android.loadRequest(Uri.parse(_loginUrl));
+      } else if (win != null) {
+        await win.setUserAgent(_ua);
+        await win.loadUrl(_loginUrl);
+      }
+    } catch (e) {
+      _setStatus('切换失败：$e');
+      return;
+    }
+    _setStatus(mobile ? '已切换到手机端登录页' : '已切换到 PC 端登录页');
   }
 
   /// 账号密码登录：在登录页自动填充账号密码，可选自动点击登录。
@@ -555,6 +617,10 @@ class _WebLoginPageState extends State<WebLoginPage> {
         } else if (_isTianyi) {
           err = await TianyiState.I.login(cookie);
         } else if (_isWeiyun) {
+          if (!_hasSessionCookie(cookie)) {
+            _setStatus('未检测到微云登录态，请在网页中完成登录（支持 QQ / 微信 / 扫码）');
+            return;
+          }
           err = await WeiyunState.I.login(cookie);
         } else {
           err = await AppState.I.login(cookie);
@@ -601,11 +667,15 @@ class _WebLoginPageState extends State<WebLoginPage> {
     }
     if (_isWeiyun) {
       final lower = cookieHeader.toLowerCase();
-      return lower.contains('wyctoken=') ||
-          lower.contains('p_skey=') ||
+      // 注意：匿名访问分享页也会下发 wyctoken，不能作为已登录依据，
+      // 否则会拿着匿名 Cookie 去校验（返回 -3000 无登录态）。
+      final uin = _cookieValue(cookieHeader, 'wy_uin').isNotEmpty;
+      final uf = _cookieValue(cookieHeader, 'wy_uf').isNotEmpty;
+      return lower.contains('p_skey=') ||
           lower.contains('weiyun_qq_openid=') ||
           lower.contains('weiyun_wx_openid=') ||
-          (lower.contains('access_token=') && lower.contains('openid='));
+          (lower.contains('access_token=') && lower.contains('openid=')) ||
+          (uin && uf);
     }
     return false;
   }
@@ -636,6 +706,20 @@ class _WebLoginPageState extends State<WebLoginPage> {
           ),
         ),
         actions: [
+          MiuixTextButton(
+            _mobileMode ? '手机端' : 'PC端',
+            onPressed: () => _switchMode(!_mobileMode),
+            minWidth: 0,
+            minHeight: 30,
+            cornerRadius: 10,
+            insideMargin: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            colors: MiuixButtonColors(
+              color: colors.surfaceContainer,
+              disabledColor: colors.surfaceContainer,
+              contentColor: colors.primary,
+              disabledContentColor: colors.primary,
+            ),
+          ),
           MiuixIconButton(
             onPressed: () => _changeZoom(-_zoomStep),
             child: MiuixIcon(
