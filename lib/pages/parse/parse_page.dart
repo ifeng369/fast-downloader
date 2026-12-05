@@ -23,7 +23,7 @@ import 'netdisk123_share_page.dart';
 import 'share_files_page.dart';
 import 'uc_share_page.dart';
 
-enum ShareType { quark, uc, netdisk123, xunlei, magnet, direct, unknown }
+enum ShareType { quark, uc, netdisk123, xunlei, aliyun, tianyi, c139, weiyun, magnet, direct, unknown }
 
 
 
@@ -104,12 +104,16 @@ class _ParsePageState extends State<ParsePage> {
     if (v.contains('quark.cn') || v.contains('pan.quark')) return ShareType.quark;
     if (v.contains('123pan') || v.contains('123865') || v.contains('123912') || v.contains('123684') || v.contains('www.123pan.com')) return ShareType.netdisk123;
     if (v.contains('xunlei') || v.contains('pan.xunlei')) return ShareType.xunlei;
+    if (v.contains('alipan') || v.contains('aliyundrive')) return ShareType.aliyun;
+    if (v.contains('cloud.189.cn') || v.contains('189.cn')) return ShareType.tianyi;
+    if (v.contains('yun.139.com') || v.contains('139.com')) return ShareType.c139;
+    if (v.contains('weiyun.com')) return ShareType.weiyun;
     if (v.isEmpty) return ShareType.unknown;
     if (v.startsWith('http')) return ShareType.quark;
     return ShareType.unknown;
   }
-  String _typeLabel(ShareType t) { switch(t){ case ShareType.quark: return '夸克分享'; case ShareType.uc: return 'UC 分享'; case ShareType.netdisk123: return '123 网盘'; case ShareType.xunlei: return '迅雷分享'; case ShareType.magnet: return '磁力/BT'; case ShareType.direct: return '直链下载'; case ShareType.unknown: return '自动识别'; } }
-  IconData _typeIcon(ShareType t) { switch(t){ case ShareType.quark: return Icons.cloud_rounded; case ShareType.uc: return Icons.cloud_done_rounded; case ShareType.netdisk123: return Icons.cloud_upload_rounded; case ShareType.xunlei: return Icons.bolt_rounded; case ShareType.magnet: return Icons.wifi_tethering_rounded; case ShareType.direct: return Icons.link_rounded; case ShareType.unknown: return Icons.search_rounded; } }
+  String _typeLabel(ShareType t) { switch(t){ case ShareType.quark: return '夸克分享'; case ShareType.uc: return 'UC 分享'; case ShareType.netdisk123: return '123 网盘'; case ShareType.xunlei: return '迅雷分享'; case ShareType.aliyun: return '阿里云盘'; case ShareType.tianyi: return '天翼云盘'; case ShareType.c139: return '移动云盘'; case ShareType.weiyun: return '腾讯微云'; case ShareType.magnet: return '磁力/BT'; case ShareType.direct: return '直链下载'; case ShareType.unknown: return '自动识别'; } }
+  IconData _typeIcon(ShareType t) { switch(t){ case ShareType.quark: return Icons.cloud_rounded; case ShareType.uc: return Icons.cloud_done_rounded; case ShareType.netdisk123: return Icons.cloud_upload_rounded; case ShareType.xunlei: return Icons.bolt_rounded; case ShareType.aliyun: return Icons.cloud_rounded; case ShareType.tianyi: return Icons.cloud_rounded; case ShareType.c139: return Icons.cloud_rounded; case ShareType.weiyun: return Icons.cloud_rounded; case ShareType.magnet: return Icons.wifi_tethering_rounded; case ShareType.direct: return Icons.link_rounded; case ShareType.unknown: return Icons.search_rounded; } }
   Future<void> _loadHistory() async {
     final prefs = await SharedPreferences.getInstance();
     final raw = prefs.getString('parse_history');
@@ -266,6 +270,23 @@ class _ParsePageState extends State<ParsePage> {
         return;
       }
       _toast('迅雷分享已识别（分享 ID: ${parsed.shareId}），浏览/下载能力待接入');
+      return;
+    }
+
+    if (_detectType(url) == ShareType.aliyun) {
+      _toast('阿里云盘分享已识别，浏览/下载能力待接入');
+      return;
+    }
+    if (_detectType(url) == ShareType.tianyi) {
+      _toast('天翼云盘分享已识别，浏览/下载能力待接入');
+      return;
+    }
+    if (_detectType(url) == ShareType.c139) {
+      _toast('移动云盘分享已识别，浏览/下载能力待接入');
+      return;
+    }
+    if (_detectType(url) == ShareType.weiyun) {
+      _toast('腾讯微云分享已识别，浏览/下载能力待接入');
       return;
     }
 
