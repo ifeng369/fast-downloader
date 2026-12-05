@@ -268,8 +268,10 @@ class _TianyiDrivePageState extends State<TianyiDrivePage>
       );
       if (ok != true || !mounted) return;
       setState(() => _deleting = true);
+      var deleted = false;
       try {
         await _client.deleteFiles(ids.toList(), _isDirByIds(ids));
+        deleted = true;
         _toast('已移入回收站 $count 项');
         _exitSelectMode();
         await _load();
@@ -277,6 +279,9 @@ class _TianyiDrivePageState extends State<TianyiDrivePage>
         AppLogger.I.e('tianyi', '删除失败: $e');
         _toast('删除失败: $e');
       } finally {
+        if (deleted && mounted) {
+          setState(() => _files.removeWhere((f) => ids.contains(f.id)));
+        }
         if (mounted) setState(() => _deleting = false);
       }
     } finally {

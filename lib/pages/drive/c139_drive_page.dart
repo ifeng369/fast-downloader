@@ -256,8 +256,10 @@ class _C139DrivePageState extends State<C139DrivePage>
       );
       if (ok != true || !mounted) return;
       setState(() => _deleting = true);
+      var deleted = false;
       try {
         await _client.deleteFiles(ids.toList());
+        deleted = true;
         _toast('已移入回收站 $count 项');
         _exitSelectMode();
         await _load();
@@ -265,6 +267,9 @@ class _C139DrivePageState extends State<C139DrivePage>
         AppLogger.I.e('c139', '删除失败: $e');
         _toast('删除失败: $e');
       } finally {
+        if (deleted && mounted) {
+          setState(() => _files.removeWhere((f) => ids.contains(f.id)));
+        }
         if (mounted) setState(() => _deleting = false);
       }
     } finally {
