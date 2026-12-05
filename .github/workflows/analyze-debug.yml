@@ -6,7 +6,7 @@ on:
       - 'analyze.log'
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   analyze:
@@ -26,11 +26,13 @@ jobs:
             echo "== flutter analyze =="
             flutter analyze --no-fatal-infos --no-fatal-warnings
           } > analyze.log 2>&1
-      - name: Commit log
-        if: always()
+          exit 0
+      - name: Publish log
         run: |
-          git config user.name "ci-bot"
-          git config user.email "ci-bot@users.noreply.github.com"
-          git add analyze.log
-          git commit -m "ci: analyze log" || true
-          git push
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          grep -E "error|Error|FAILURE|failed" analyze.log | head -60 >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          echo '---FULL---' >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          tail -c 40000 analyze.log >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
