@@ -370,6 +370,7 @@ class _Netdisk123SharePageState extends State<Netdisk123SharePage> {
               controller: _pwdController,
               decoration: const InputDecoration(
                 isDense: true,
+                contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                 hintText: '输入提取码',
               ),
               onSubmitted: (_) => _submitPwd(),
