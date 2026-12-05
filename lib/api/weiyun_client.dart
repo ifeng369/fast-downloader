@@ -297,9 +297,11 @@ class WeiyunClient {
     }
     final rspBody = envMap['rsp_body'];
     if (rspBody is! Map) return <String, dynamic>{};
-    final msgBody = rspBody['RspMsg_body'];
-    if (msgBody is! Map) return <String, dynamic>{};
-    final msgMap = msgBody.cast<String, dynamic>();
+    final rspMap = rspBody.cast<String, dynamic>();
+    // 普通接口是 rsp_body.RspMsg_body；上传接口直接把命名 body 放在 rsp_body 下。
+    final wrapped = rspMap['RspMsg_body'];
+    final msgMap =
+        wrapped is Map ? wrapped.cast<String, dynamic>() : rspMap;
     final keys = <String>[
       if (extraKeys != null) ...extraKeys,
       'weiyun.${name}MsgRsp_body',
