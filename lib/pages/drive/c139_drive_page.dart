@@ -811,6 +811,7 @@ class _C139DrivePageState extends State<C139DrivePage>
 
   void _showFileActions(C139File file) {
     if (_deleting || _deleteConfirming) return;
+    if (_deleteLastAt != null && DateTime.now().difference(_deleteLastAt!) < const Duration(seconds: 2)) return;
     MiuixActionSheet.show<String>(
       context,
       title: file.name,

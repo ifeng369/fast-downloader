@@ -801,6 +801,7 @@ class _DrivePageState extends State<DrivePage>
 
   void _showFileActions(QuarkFile file) {
     if (_busy || _deleteConfirming) return;
+    if (_deleteLastAt != null && DateTime.now().difference(_deleteLastAt!) < const Duration(seconds: 2)) return;
     MiuixActionSheet.show<String>(
       context,
       title: file.fileName,

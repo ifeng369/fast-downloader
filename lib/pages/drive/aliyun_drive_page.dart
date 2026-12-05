@@ -811,6 +811,7 @@ class _AliyunDrivePageState extends State<AliyunDrivePage>
 
   void _showFileActions(AliyunFile file) {
     if (_deleting || _deleteConfirming) return;
+    if (_deleteLastAt != null && DateTime.now().difference(_deleteLastAt!) < const Duration(seconds: 2)) return;
     MiuixActionSheet.show<String>(
       context,
       title: file.name,
