@@ -4,7 +4,9 @@ import 'package:flutter_miuix/miuix.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../api/aliyun_client.dart';
+import '../../api/c139_client.dart';
 import '../../api/netdisk123_client.dart';
+import '../../api/weiyun_client.dart';
 import '../../api/quark_client.dart';
 import '../../api/xunlei_client.dart';
 import '../../api/uc_client.dart';
@@ -12,7 +14,9 @@ import '../../state/app_state.dart';
 import '../../state/download_manager.dart';
 import '../../state/download_service.dart';
 import '../../state/share_inbox.dart';
+import '../../state/c139_state.dart';
 import '../../state/uc_state.dart';
+import '../../state/weiyun_state.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/link_utils.dart';
 import '../../widgets/file_list_anim.dart';
@@ -21,7 +25,9 @@ import '../../widgets/page_title_sliver.dart';
 import '../drive/netdisk123_accounts_page.dart';
 import '../drive/xunlei_drive_page.dart';
 import 'aliyun_share_page.dart';
+import 'c139_share_page.dart';
 import 'tianyi_share_page.dart';
+import 'weiyun_share_page.dart';
 import '../../api/tianyi_client.dart';
 import 'netdisk123_share_page.dart';
 import 'share_files_page.dart';
@@ -330,11 +336,35 @@ class _ParsePageState extends State<ParsePage> {
       return;
     }
     if (_detectType(url) == ShareType.c139) {
-      _toast('移动云盘分享已识别，浏览/下载能力待接入');
+      final (shareId, parsedPwd) = C139Client.parseShareUrl(url);
+      if (shareId.isEmpty) {
+        _toast('无法识别的移动云盘分享链接');
+        return;
+      }
+      final pwd = _pwdController.text.trim().isNotEmpty
+          ? _pwdController.text.trim()
+          : (parsedPwd ?? '');
+      await _saveHistory(url, pwd);
+      if (!mounted) return;
+      await Navigator.of(context).push(MaterialPageRoute(
+        builder: (_) => C139SharePage(shareId: shareId, sharePwd: pwd),
+      ));
       return;
     }
     if (_detectType(url) == ShareType.weiyun) {
-      _toast('腾讯微云分享已识别，浏览/下载能力待接入');
+      final (shareKey, parsedPwd) = WeiyunClient.parseShareUrl(url);
+      if (shareKey.isEmpty) {
+        _toast('无法识别的腾讯微云分享链接');
+        return;
+      }
+      final pwd = _pwdController.text.trim().isNotEmpty
+          ? _pwdController.text.trim()
+          : parsedPwd;
+      await _saveHistory(url, pwd);
+      if (!mounted) return;
+      await Navigator.of(context).push(MaterialPageRoute(
+        builder: (_) => WeiyunSharePage(shareKey: shareKey, sharePwd: pwd),
+      ));
       return;
     }
 

@@ -1,9 +1,11 @@
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
+import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 import 'package:dio/dio.dart';
+import 'package:pointycastle/export.dart';
 
 import '../utils/app_logger.dart';
 
@@ -103,6 +105,209 @@ class C139Client {
 
   void clear() {
     _cookie = '';
+  }
+
+  /// 分享链接解析：返回 (shareId, password)。
+  /// 支持：
+  /// - https://yun.139.com/shareweb/#/w/i/<id>
+  /// - https://yun.139.com/shareweb/#/w/group/i/<id>
+  /// - https://yun.139.com/sharewap/#/m/i?<id>
+  /// - https://yun.139.com/w/#/share/<id>
+  /// - <id>@<pwd>（App 分享文本）
+  static (String, String?) parseShareUrl(String url) {
+    final raw = url.trim();
+    final decoded = Uri.decodeComponent(raw);
+
+    // App 分享文本：id@pwd
+    if (!decoded.contains('://')) {
+      final bare = RegExp(r'^([A-Za-z0-9]{6,})@(\S+)$').firstMatch(decoded);
+      if (bare != null) return (bare.group(1)!, bare.group(2));
+    }
+
+    String shareId = '';
+    final patterns = <RegExp>[
+      RegExp(r'/(?:i|share)/?\??([A-Za-z0-9]{6,})', caseSensitive: false),
+      RegExp(r'[?&#](?:id|shareId|share_key|linkId|linkID)=([A-Za-z0-9]{6,})',
+          caseSensitive: false),
+      RegExp(r'share/([A-Za-z0-9]{6,})', caseSensitive: false),
+    ];
+    for (final re in patterns) {
+      final m = re.firstMatch(decoded);
+      if (m != null && (m.group(1) ?? '').isNotEmpty) {
+        shareId = m.group(1)!;
+        break;
+      }
+    }
+
+    String? pwd;
+    final pm = RegExp(r'[?&#](?:pwd|password|passwd|code)=([^&#\s]+)',
+            caseSensitive: false)
+        .firstMatch(decoded);
+    if (pm != null) pwd = pm.group(1);
+    if (pwd != null && pwd.isEmpty) pwd = null;
+    return (shareId, pwd);
+  }
+
+  String get accountForShare => _accountFromAuthorization ?? _accountFromCookie ?? '';
+
+  /// 列出 139 分享目录内容（匿名即可，带提取码 passwd）。
+  Future<List<C139File>> listShare(
+    String shareId, {
+    String pCaID = 'root',
+    String passwd = '',
+  }) async {
+    final account = accountForShare;
+    final files = <C139File>[];
+    const pageSize = 100;
+    for (var page = 0; page < 50; page++) {
+      final bNum = page * pageSize + 1;
+      final data = <String, dynamic>{
+        'getOutLinkInfoReq': <String, dynamic>{
+          if (account.isNotEmpty) 'account': account,
+          'linkID': shareId,
+          'passwd': passwd,
+          'pCaID': pCaID,
+          'bNum': bNum,
+          'eNum': bNum + pageSize - 1,
+          'srtDr': 1,
+          'caSrt': '',
+          'coSrt': '',
+        },
+      };
+      final encrypted = _yunEncrypt(data);
+      final resp = await _dio.post(
+        'https://share-kd-njs.yun.139.com/yun-share/richlifeApp/devapp/IOutLink/getOutLinkInfoV6',
+        data: encrypted,
+        options: Options(headers: _shareHeaders()),
+      );
+      String decrypted;
+      try {
+        decrypted = _yunDecrypt(resp.data?.toString() ?? '');
+      } catch (_) {
+        throw C139Exception('分享接口返回异常（HTTP ${resp.statusCode}）');
+      }
+      if (decrypted.isEmpty) break;
+      final json = jsonDecode(decrypted);
+      final body = (json is Map) ? (json['Data'] ?? json['data'] ?? json) : json;
+      if (body is! Map) break;
+      final map = body.cast<String, dynamic>();
+      final folders = (map['CaLst'] ?? map['caLst'] ?? const []) as List;
+      final contents = (map['CoLst'] ?? map['coLst'] ?? const []) as List;
+      for (final item in folders) {
+        if (item is! Map) continue;
+        final m = Map<String, dynamic>.from(item);
+        files.add(C139File(
+          id: (m['CaID'] ?? m['caID'] ?? '').toString(),
+          name: (m['CaName'] ?? m['caName'] ?? '').toString(),
+          size: 0,
+          isDir: true,
+          updatedAt: (m['UdTime'] ?? m['udTime'] ?? '').toString(),
+        ));
+      }
+      for (final item in contents) {
+        if (item is! Map) continue;
+        final m = Map<String, dynamic>.from(item);
+        files.add(C139File(
+          id: (m['CoID'] ?? m['coID'] ?? '').toString(),
+          name: (m['CoName'] ?? m['coName'] ?? '').toString(),
+          size: _asInt(m['CoSize'] ?? m['coSize']),
+          isDir: false,
+          updatedAt: (m['UdTime'] ?? m['udTime'] ?? '').toString(),
+        ));
+      }
+      if (folders.length + contents.length < pageSize) break;
+    }
+    return files;
+  }
+
+  /// 获取 139 分享文件下载地址。
+  Future<String> getShareDownloadUrl(String shareId, String contentId) async {
+    final account = accountForShare;
+    final data = <String, dynamic>{
+      'getContentInfoFromOutLinkReq': <String, dynamic>{
+        'contentId': contentId,
+        'linkID': shareId,
+        'account': account,
+      },
+    };
+    final encrypted = _yunEncrypt(data);
+    final resp = await _dio.post(
+      'https://share-kd-njs.yun.139.com/yun-share/richlifeApp/devapp/IOutLink/getContentInfoFromOutLink',
+      data: encrypted,
+      options: Options(headers: _shareHeaders()),
+    );
+    String decrypted;
+    try {
+      decrypted = _yunDecrypt(resp.data?.toString() ?? '');
+    } catch (_) {
+      throw C139Exception('分享接口返回异常（HTTP ${resp.statusCode}）');
+    }
+    if (decrypted.isEmpty) return '';
+    final json = jsonDecode(decrypted);
+    final body = (json is Map) ? (json['Data'] ?? json['data'] ?? json) : json;
+    if (body is! Map) return '';
+    final map = body.cast<String, dynamic>();
+    final info = (map['ContentInfo'] ?? map['contentInfo'] ?? map);
+    if (info is Map) {
+      final m = info.cast<String, dynamic>();
+      final url = (m['DownloadURL'] ?? m['downloadURL'] ?? m['downloadUrl'] ?? m['PresentURL'] ?? m['presentURL'] ?? '').toString();
+      if (url.isNotEmpty) return url;
+    }
+    return '';
+  }
+
+  Map<String, String> _shareHeaders() {
+    final headers = <String, String>{
+      'User-Agent': pcUa,
+      'Accept': 'application/json, text/plain, */*',
+      'Content-Type': 'application/json;charset=UTF-8',
+      'X-Deviceinfo': '||9|12.27.0|chrome|140.0|12b780037221ab547c682223327dc9cd||linux unknow|1920X526|zh-CN|||',
+      'hcy-cool-flag': '1',
+      'CMS-DEVICE': 'default',
+      'x-m4c-caller': 'PC',
+      'X-Yun-Api-Version': 'v1',
+      'Origin': 'https://yun.139.com',
+      'Referer': 'https://yun.139.com/',
+    };
+    final auth = _authorization;
+    if (auth != null && auth.isNotEmpty) headers['Authorization'] = auth;
+    return headers;
+  }
+
+  static String _yunEncrypt(Map<String, dynamic> data) {
+    final plain = utf8.encode(jsonEncode(data));
+    final iv = List<int>.generate(16, (_) => Random().nextInt(256));
+    final keyBytes = utf8.encode('PVGDwmcvfs1uV3d1');
+    final cipher = PaddedBlockCipherImpl(
+      PKCS7Padding(),
+      CBCBlockCipher(AESEngine()),
+    );
+    cipher.init(true, ParametersWithIV(KeyParameter(Uint8List.fromList(keyBytes)), Uint8List.fromList(iv)));
+    final encrypted = cipher.process(Uint8List.fromList(plain));
+    final out = Uint8List(iv.length + encrypted.length);
+    out.setAll(0, iv);
+    out.setAll(iv.length, encrypted);
+    return base64Encode(out);
+  }
+
+  static String _yunDecrypt(String b64) {
+    final raw = base64Decode(b64.trim());
+    if (raw.length < 16) return '';
+    final iv = raw.sublist(0, 16);
+    final cipherText = raw.sublist(16);
+    final keyBytes = utf8.encode('PVGDwmcvfs1uV3d1');
+    final cipher = PaddedBlockCipherImpl(
+      PKCS7Padding(),
+      CBCBlockCipher(AESEngine()),
+    );
+    cipher.init(false, ParametersWithIV(KeyParameter(Uint8List.fromList(keyBytes)), Uint8List.fromList(iv)));
+    final decrypted = cipher.process(Uint8List.fromList(cipherText));
+    if (decrypted.length > 2 && decrypted[0] == 0x1f && decrypted[1] == 0x8b) {
+      try {
+        return utf8.decode(gzip.decode(decrypted));
+      } catch (_) {}
+    }
+    return utf8.decode(decrypted);
   }
 
   // ---------------- Cookie / 签名 ----------------

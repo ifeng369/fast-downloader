@@ -54,6 +54,7 @@ class WeiyunClient {
   String _cookie = '';
   String _rootKey = '';
   String _rootParentKey = '';
+  final Set<String> _shareBootstrapped = <String>{};
 
   String get cookie => _cookie;
   bool get hasLogin => _cookie.isNotEmpty;
@@ -68,6 +69,7 @@ class WeiyunClient {
     _cookie = '';
     _rootKey = '';
     _rootParentKey = '';
+    _shareBootstrapped.clear();
   }
 
   static bool isAuthError(WeiyunException e) {
@@ -527,6 +529,256 @@ class WeiyunClient {
   }
 
   /// 微云没有公开搜索接口，这里递归遍历目录做本地匹配。
+  /// 解析微云分享链接，返回 (shareKey, password)。
+  static (String, String) parseShareUrl(String url) {
+    final decoded = Uri.decodeComponent(url);
+    final m = RegExp(r'share\\.weiyun\\.com/([A-Za-z0-9]+)', caseSensitive: false).firstMatch(decoded) ??
+        RegExp(r'share_key=([A-Za-z0-9]+)', caseSensitive: false).firstMatch(decoded);
+    String shareKey = m?.group(1) ?? '';
+    if (shareKey.isEmpty) {
+      final uri = Uri.tryParse(url);
+      final segs = uri?.pathSegments ?? const [];
+      if (segs.isNotEmpty) shareKey = segs.last;
+    }
+    String pwd = '';
+    final pm = RegExp(r'[?&#]pwd=([^&#]+)', caseSensitive: false).firstMatch(decoded);
+    if (pm != null) pwd = pm.group(1)!;
+    return (shareKey, pwd);
+  }
+
+  /// 首次访问分享页时补齐 share.weiyun.com 的匿名 Cookie（wyctoken/TOK 等）。
+  Future<void> _ensureShareCookie(String shareKey) async {
+    if (_shareBootstrapped.contains(shareKey)) return;
+    try {
+      final resp = await _dio.get(
+        'https://share.weiyun.com/$shareKey',
+        options: Options(
+          followRedirects: true,
+          headers: <String, String>{
+            'User-Agent': uaPc,
+            if (_cookie.isNotEmpty) 'Cookie': _cookie,
+            'Accept':
+                'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+          },
+        ),
+      );
+      final setCookies = resp.headers['set-cookie'] ?? const <String>[];
+      if (setCookies.isNotEmpty) {
+        final map = <String, String>{};
+        for (final part in _cookie.split(';')) {
+          final s = part.trim();
+          final eq = s.indexOf('=');
+          if (eq > 0) map[s.substring(0, eq).trim()] = s.substring(eq + 1).trim();
+        }
+        for (final sc in setCookies) {
+          final first = sc.split(';').first;
+          final eq = first.indexOf('=');
+          if (eq <= 0) continue;
+          final k = first.substring(0, eq).trim();
+          final v = first.substring(eq + 1).trim();
+          if (k.isNotEmpty && v.isNotEmpty) map[k] = v;
+        }
+        if (map.isNotEmpty) {
+          _cookie = map.entries.map((e) => '${e.key}=${e.value}').join('; ');
+        }
+      }
+    } catch (_) {}
+    _shareBootstrapped.add(shareKey);
+  }
+
+  Map<String, String> _shareHeaders(String shareKey) => <String, String>{
+        'Content-Type': 'application/json;charset=UTF-8',
+        'Accept': 'application/json, text/plain, */*',
+        'Origin': 'https://share.weiyun.com',
+        'Referer': 'https://share.weiyun.com/$shareKey',
+        'User-Agent': uaPc,
+        if (_cookie.isNotEmpty) 'Cookie': _cookie,
+      };
+
+  /// 获取微云分享信息（文件列表）。
+  Future<Map<String, dynamic>> getShareView(String shareKey, {String pwd = ''}) async {
+    await _ensureShareCookie(shareKey);
+    final gtk = this.gtk;
+    final data = <String, dynamic>{
+      'req_header': jsonEncode(<String, dynamic>{
+        'seq': DateTime.now().millisecondsSinceEpoch,
+        'type': 1,
+        'cmd': 12002,
+        'appid': 30113,
+        'version': 3,
+        'major_version': 3,
+        'minor_version': 3,
+        'fix_version': 3,
+        'user_flag': 0,
+        'env_id': '',
+      }),
+      'req_body': jsonEncode(<String, dynamic>{
+        'ReqMsg_body': <String, dynamic>{
+          'ext_req_head': <String, dynamic>{
+            'token_info': <String, dynamic>{
+              'token_type': 0,
+              'login_key_type': 27,
+              'login_key_value': '',
+            },
+            'language_info': <String, dynamic>{'language_type': 2052},
+          },
+          '.weiyun.WeiyunShareViewMsgReq_body': <String, dynamic>{
+            'share_pwd': pwd,
+            'share_key': shareKey,
+          },
+        },
+      }),
+    };
+    final resp = await _dio.post(
+      'https://share.weiyun.com/webapp/json/weiyunShareNoLogin/WeiyunShareView?refer=chrome_windows&g_tk=$gtk&r=${math.Random().nextDouble()}',
+      data: data,
+      options: Options(headers: _shareHeaders(shareKey)),
+    );
+    if (resp.data is Map) return Map<String, dynamic>.from(resp.data as Map);
+    if (resp.data is String) {
+      final decoded = jsonDecode(resp.data as String);
+      if (decoded is Map) return Map<String, dynamic>.from(decoded);
+    }
+    return <String, dynamic>{};
+  }
+
+  /// 获取微云分享目录内容（文件夹分享）。
+  Future<Map<String, dynamic>> getShareDirList(
+    String shareKey, {
+    String pwd = '',
+    required String dirKey,
+    String dirName = '',
+    int start = 0,
+    int count = 100,
+  }) async {
+    await _ensureShareCookie(shareKey);
+    final gtk = this.gtk;
+    final data = <String, dynamic>{
+      'req_header': jsonEncode(<String, dynamic>{
+        'seq': DateTime.now().millisecondsSinceEpoch,
+        'type': 1,
+        'cmd': 12031,
+        'appid': 30113,
+        'version': 3,
+        'major_version': 3,
+        'minor_version': 3,
+        'fix_version': 3,
+        'user_flag': 0,
+        'env_id': '',
+      }),
+      'req_body': jsonEncode(<String, dynamic>{
+        'ReqMsg_body': <String, dynamic>{
+          'ext_req_head': <String, dynamic>{
+            'token_info': <String, dynamic>{
+              'token_type': 0,
+              'login_key_type': 27,
+              'login_key_value': '',
+            },
+            'language_info': <String, dynamic>{'language_type': 2052},
+          },
+          '.weiyun.WeiyunShareDirListMsgReq_body': <String, dynamic>{
+            'share_key': shareKey,
+            'share_pwd': pwd,
+            'dir_key': dirKey,
+            'dir_name': dirName,
+            'get_type': 0,
+            'start': start,
+            'count': count,
+            'get_abstract_url': true,
+          },
+        },
+      }),
+    };
+    final resp = await _dio.post(
+      'https://share.weiyun.com/webapp/json/weiyunShareNoLogin/WeiyunShareDirList?refer=chrome_windows&g_tk=$gtk&r=${math.Random().nextDouble()}',
+      data: data,
+      options: Options(headers: _shareHeaders(shareKey)),
+    );
+    if (resp.data is Map) return Map<String, dynamic>.from(resp.data as Map);
+    if (resp.data is String) {
+      final decoded = jsonDecode(resp.data as String);
+      if (decoded is Map) return Map<String, dynamic>.from(decoded);
+    }
+    return <String, dynamic>{};
+  }
+
+  /// 获取微云分享文件下载地址。
+  Future<(String url, String cookieName, String cookieValue)> getShareDownloadUrl(
+    String shareKey, {
+    String pwd = '',
+    required String fileId,
+    required String fileName,
+    required int fileSize,
+    required String pdirKey,
+    String fileOwner = '',
+  }) async {
+    await _ensureShareCookie(shareKey);
+    final gtk = this.gtk;
+    final body = <String, dynamic>{
+      'req_header': jsonEncode(<String, dynamic>{
+        'seq': 1,
+        'type': 1,
+        'cmd': 12023,
+        'appid': 30113,
+        'version': 3,
+        'major_version': 3,
+        'minor_version': 3,
+        'fix_version': 3,
+        'user_flag': 0,
+        'env_id': '',
+      }),
+      'req_body': jsonEncode(<String, dynamic>{
+        'ReqMsg_body': <String, dynamic>{
+          'ext_req_head': <String, dynamic>{
+            'token_info': <String, dynamic>{
+              'token_type': 0,
+              'login_key_type': 27,
+              'login_key_value': '',
+            },
+            'language_info': <String, dynamic>{'language_type': 2052},
+          },
+          '.weiyun.WeiyunSharePartDownloadMsgReq_body': <String, dynamic>{
+            'os_info': 'windows',
+            'browser': 'chrome',
+            'share_key': shareKey,
+            'pwd': pwd,
+            'file_owner': fileOwner,
+            'download_type': 20,
+            'pack_name': fileName,
+            'pdir_key': pdirKey,
+            'dir_list': <dynamic>[],
+            'file_list': <Map<String, dynamic>>[
+              <String, dynamic>{
+                'file_id': fileId,
+                'file_name': fileName,
+                'file_size': fileSize,
+                'pdir_key': pdirKey,
+              },
+            ],
+          },
+        },
+      }),
+    };
+    final resp = await _dio.post(
+      'https://share.weiyun.com/webapp/json/weiyunShareNoLogin/WeiyunSharePartDownload?refer=chrome_windows&g_tk=$gtk&r=${math.Random().nextDouble()}',
+      data: body,
+      options: Options(headers: _shareHeaders(shareKey)),
+    );
+    Map<String, dynamic> json = <String, dynamic>{};
+    if (resp.data is Map) json = Map<String, dynamic>.from(resp.data as Map);
+    if (resp.data is String) {
+      final decoded = jsonDecode(resp.data as String);
+      if (decoded is Map) json = Map<String, dynamic>.from(decoded);
+    }
+    final data = (json['data'] is Map) ? json['data'] as Map<String, dynamic> : json;
+    final rspBody = (data['rsp_body'] is Map) ? data['rsp_body'] as Map<String, dynamic> : <String, dynamic>{};
+    final msg = (rspBody['RspMsg_body'] is Map) ? rspBody['RspMsg_body'] as Map<String, dynamic> : rspBody;
+    final url = (msg['https_download_url'] ?? msg['download_url'] ?? '').toString();
+    final cookieName = (msg['cookie_name'] ?? '').toString();
+    final cookieValue = (msg['cookie_value'] ?? '').toString();
+    return (url, cookieName, cookieValue);
+  }
+
   Future<List<WeiyunEntry>> searchFiles(String keyword) async {
     final q = keyword.trim().toLowerCase();
     if (q.isEmpty) return [];

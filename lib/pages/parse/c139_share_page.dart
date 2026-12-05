@@ -1,0 +1,343 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_miuix/miuix.dart';
+
+import '../../api/c139_client.dart';
+import '../../state/app_state.dart';
+import '../../state/c139_state.dart';
+import '../../state/download_manager.dart';
+import '../../state/download_service.dart';
+import '../../theme/app_theme.dart';
+import '../../utils/format.dart';
+import '../../widgets/empty_view.dart';
+import '../../widgets/file_icon.dart';
+import '../../widgets/file_list_anim.dart';
+import '../../widgets/miuix_common.dart';
+
+class C139SharePage extends StatefulWidget {
+  final String shareId;
+  final String? sharePwd;
+
+  const C139SharePage({
+    super.key,
+    required this.shareId,
+    this.sharePwd,
+  });
+
+  @override
+  State<C139SharePage> createState() => _C139SharePageState();
+}
+
+class _C139SharePageState extends State<C139SharePage> {
+  String _parentFileId = 'root';
+  final List<String> _stack = [];
+
+  List<C139File> _files = [];
+  bool _loading = false;
+  String? _error;
+
+  bool _selectMode = false;
+  final Set<String> _selected = {};
+  bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _load('root');
+  }
+
+  Future<void> _load(String parentId) async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final files = await C139State.I.client.listShare(
+        widget.shareId,
+        pCaID: parentId,
+        passwd: widget.sharePwd ?? '',
+      );
+      if (mounted) {
+        setState(() {
+          _files = files;
+          _parentFileId = parentId;
+          _loading = false;
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _loading = false;
+          _error = e.toString();
+        });
+      }
+    }
+  }
+
+  Future<void> _openDir(C139File dir) async {
+    setState(() {
+      _loading = true;
+      _error = null;
+      _stack.add(_parentFileId);
+      _parentFileId = dir.id;
+    });
+    await _load(dir.id);
+  }
+
+  void _back() {
+    if (_stack.isEmpty) return;
+    final prev = _stack.removeLast();
+    _load(prev);
+  }
+
+  Future<void> _downloadSelected() async {
+    if (_selected.isEmpty) return;
+    if (!C139State.I.isLoggedIn) {
+      _toast('下载需要登录移动云盘（网盘 → 移动云盘 → 登录）');
+      return;
+    }
+    final targets = _files.where((f) => _selected.contains(f.id) && !f.isDir).toList();
+    if (targets.isEmpty) {
+      _toast('没有可下载的文件');
+      return;
+    }
+    setState(() => _busy = true);
+    try {
+      final app = AppState.I;
+      int ok = 0;
+      for (final f in targets) {
+        try {
+          final url = await C139State.I.client.getShareDownloadUrl(widget.shareId, f.id);
+          if (url.isEmpty) throw Exception('未获取到下载地址');
+          final err = await DownloadService.addDirectUrl(
+            url: url,
+            fileName: f.name,
+            cookie: C139State.I.client.cookie,
+            batchTotal: targets.length,
+            maxConnections: app.c139Connections,
+            referer: C139Client.downloadReferer,
+            userAgent: C139Client.pcUa,
+          );
+          if (err != null) throw Exception(err);
+          ok++;
+        } catch (e) {
+          _toast('下载失败: $e');
+        }
+      }
+      if (ok > 0) {
+        DownloadManager.I.startPolling();
+        _toast('已加入 $ok 个下载任务');
+      }
+      _exitSelectMode();
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _downloadOne(C139File file) async {
+    setState(() {
+      _selectMode = true;
+      _selected
+        ..clear()
+        ..add(file.id);
+    });
+    await _downloadSelected();
+  }
+
+  void _enterSelectMode(C139File file) {
+    setState(() {
+      _selectMode = true;
+      _selected.add(file.id);
+    });
+  }
+
+  void _toggleSelect(C139File file) {
+    setState(() {
+      if (_selected.contains(file.id)) {
+        _selected.remove(file.id);
+      } else {
+        _selected.add(file.id);
+      }
+      if (_selected.isEmpty) _selectMode = false;
+    });
+  }
+
+  void _exitSelectMode() {
+    setState(() {
+      _selectMode = false;
+      _selected.clear();
+    });
+  }
+
+  void _selectAll() {
+    setState(() {
+      if (_selected.length == _files.where((f) => !f.isDir).length) {
+        _selected.clear();
+      } else {
+        _selected.addAll(_files.where((f) => !f.isDir).map((f) => f.id));
+      }
+    });
+  }
+
+  void _toast(String msg) {
+    if (mounted) MiuixToast.show(msg);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = MiuixTheme.of(context).colors;
+    return MiuixScaffold(
+      topBar: MiuixTopAppBar(
+        title: _selectMode
+            ? '已选 ${_selected.length} 项'
+            : '移动云盘分享',
+        navigationIcon: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            MiuixIconButton(
+              icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 20),
+              onPressed: () {
+                if (_stack.isNotEmpty) {
+                  _back();
+                } else {
+                  Navigator.of(context).pop();
+                }
+              },
+            ),
+          ],
+        ),
+        actions: _selectMode
+            ? [
+                MiuixIconButton(
+                  icon: const Icon(Icons.checklist_rounded, size: 20),
+                  onPressed: _selectAll,
+                ),
+                MiuixIconButton(
+                  icon: const Icon(Icons.close_rounded, size: 20),
+                  onPressed: _exitSelectMode,
+                ),
+              ]
+            : null,
+      ),
+      body: _buildBody(colors),
+    );
+  }
+
+  Widget _buildBody(MiuixColors colors) {
+    if (_loading && _files.isEmpty) {
+      return const Center(child: MiuixCircularProgressIndicator());
+    }
+    if (_error != null && _files.isEmpty) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              MiuixText(_error!, color: colors.error),
+              const SizedBox(height: 12),
+              MiuixButton(
+                onPressed: () => _load(_parentFileId),
+                child: const MiuixText('重试'),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+    if (_files.isEmpty) {
+      return const Center(child: MiuixText('这里空空如也'));
+    }
+    return Column(
+      children: [
+        Expanded(
+          child: MiuixPullToRefresh(
+            isRefreshing: _loading,
+            onRefresh: () => _load(_parentFileId),
+            child: ListView.separated(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+        itemCount: _files.length,
+        separatorBuilder: (_, __) => const SizedBox(height: 10),
+        itemBuilder: (context, index) {
+          final f = _files[index];
+          return AppCard(
+            colors: appListCardColors(context),
+            onPressed: () {
+              if (_selectMode) {
+                if (!f.isDir) _toggleSelect(f);
+              } else if (f.isDir) {
+                _openDir(f);
+              } else {
+                _downloadOne(f);
+              }
+            },
+            onLongPress: f.isDir ? null : () => _enterSelectMode(f),
+            child: Row(
+              children: [
+                FileIcon(isDir: f.isDir, name: f.name),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      MiuixText(f.name, maxLines: 2, overflow: TextOverflow.ellipsis),
+                      const SizedBox(height: 4),
+                      MiuixText(
+                        f.isDir ? '文件夹' : formatBytes(f.size),
+                        fontSize: 11,
+                        color: colors.onSurfaceSecondary,
+                      ),
+                    ],
+                  ),
+                ),
+                if (_selectMode && !f.isDir)
+                  Checkbox(
+                    value: _selected.contains(f.id),
+                    onChanged: (_) => _toggleSelect(f),
+                  ),
+              ],
+            ),
+          );
+        },
+            ),
+          ),
+        ),
+        if (_selectMode) _buildSelectBar(),
+      ],
+    );
+  }
+
+  Widget _buildSelectBar() {
+    final colors = MiuixTheme.of(context).colors;
+    final count = _selected.length;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+      decoration: BoxDecoration(
+        color: colors.surfaceContainer,
+        border: Border(top: BorderSide(color: colors.dividerLine, width: 0.5)),
+      ),
+      child: SafeArea(
+        top: false,
+        child: Row(
+          children: [
+            MiuixText('已选 $count 项',
+                fontSize: 14, color: colors.onSurfaceContainer),
+            const Spacer(),
+            MiuixButton(
+              onPressed: _busy || count == 0 ? null : _downloadSelected,
+              colors: MiuixButtonColors(
+                color: colors.primary,
+                disabledColor: colors.primaryVariant,
+                contentColor: Colors.white,
+                disabledContentColor: Colors.white,
+              ),
+              child: MiuixLoadingSwitcher(
+                loading: _busy,
+                child: MiuixText('下载($count)', color: Colors.white, fontSize: 14),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

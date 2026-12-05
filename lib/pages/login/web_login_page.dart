@@ -10,7 +10,6 @@ import 'package:webview_flutter_windows/webview_flutter_windows.dart';
 
 import '../../api/quark_client.dart';
 import '../../api/uc_client.dart';
-import '../../api/weiyun_client.dart';
 import '../../core/web_cookies.dart';
 import '../../state/app_state.dart';
 import '../../state/netdisk123_state.dart';
@@ -25,6 +24,11 @@ enum WebLoginProvider { quark, uc, netdisk123, c139, aliyun, tianyi, weiyun }
 const _desktopUa =
     'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '
     '(KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36';
+
+/// 天翼 / 微云使用手机 UA 打开 H5 登录页。
+const _mobileUa =
+    'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 '
+    '(KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36';
 
 /// 应用内打开网盘 PC 登录页，登录成功后自动读取 Cookie 并校验、保存。
 ///
@@ -97,8 +101,8 @@ class _WebLoginPageState extends State<WebLoginPage> {
     WebLoginProvider.netdisk123 => _desktopUa,
     WebLoginProvider.c139 => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
     WebLoginProvider.aliyun => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
-    WebLoginProvider.tianyi => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
-    WebLoginProvider.weiyun => WeiyunClient.uaPc,
+    WebLoginProvider.tianyi => _mobileUa,
+    WebLoginProvider.weiyun => _mobileUa,
   };
 
   String get _loginUrl => switch (widget.provider) {
@@ -108,7 +112,8 @@ class _WebLoginPageState extends State<WebLoginPage> {
     WebLoginProvider.c139 => 'https://yun.139.com/w/#/',
     WebLoginProvider.aliyun => 'https://www.alipan.com/sign/in',
     WebLoginProvider.tianyi => 'https://cloud.189.cn/api/portal/loginUrl.action?pageId=1&redirectURL=cloud.189.cn%2Fmain.action',
-    WebLoginProvider.weiyun => 'https://www.weiyun.com/',
+    WebLoginProvider.weiyun =>
+      'https://h5.weiyun.com/wy_login?go_url=https%3A%2F%2Fwww.weiyun.com%2Fdisk',
   };
 
   /// 登录态 cookie 名（夸克/UC 都是 Alibaba 系，均用 __pus）
@@ -152,6 +157,8 @@ class _WebLoginPageState extends State<WebLoginPage> {
     WebLoginProvider.weiyun => [
       'https://www.weiyun.com',
       'https://weiyun.com',
+      'https://h5.weiyun.com',
+      'https://share.weiyun.com',
       'https://www.qq.com',
       'https://qq.com',
       'https://ssl.ptlogin2.weiyun.com',

@@ -154,6 +154,16 @@ class _AliyunSharePageState extends State<AliyunSharePage> {
     }
   }
 
+  Future<void> _downloadOne(AliyunFile file) async {
+    setState(() {
+      _selectMode = true;
+      _selected
+        ..clear()
+        ..add(file.id);
+    });
+    await _downloadSelected();
+  }
+
   void _enterSelectMode(AliyunFile file) {
     setState(() {
       _selectMode = true;
@@ -258,10 +268,13 @@ class _AliyunSharePageState extends State<AliyunSharePage> {
     if (_files.isEmpty) {
       return const Center(child: MiuixText('这里空空如也'));
     }
-    return MiuixPullToRefresh(
-      isRefreshing: _loading,
-      onRefresh: () => _load(_parentFileId),
-      child: ListView.separated(
+    return Column(
+      children: [
+        Expanded(
+          child: MiuixPullToRefresh(
+            isRefreshing: _loading,
+            onRefresh: () => _load(_parentFileId),
+            child: ListView.separated(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
         itemCount: _files.length,
         separatorBuilder: (_, __) => const SizedBox(height: 10),
@@ -274,6 +287,8 @@ class _AliyunSharePageState extends State<AliyunSharePage> {
                 if (!f.isDir) _toggleSelect(f);
               } else if (f.isDir) {
                 _openDir(f);
+              } else {
+                _downloadOne(f);
               }
             },
             onLongPress: f.isDir ? null : () => _enterSelectMode(f),
@@ -304,6 +319,45 @@ class _AliyunSharePageState extends State<AliyunSharePage> {
             ),
           );
         },
+            ),
+          ),
+        ),
+        if (_selectMode) _buildSelectBar(),
+      ],
+    );
+  }
+
+  Widget _buildSelectBar() {
+    final colors = MiuixTheme.of(context).colors;
+    final count = _selected.length;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+      decoration: BoxDecoration(
+        color: colors.surfaceContainer,
+        border: Border(top: BorderSide(color: colors.dividerLine, width: 0.5)),
+      ),
+      child: SafeArea(
+        top: false,
+        child: Row(
+          children: [
+            MiuixText('已选 $count 项',
+                fontSize: 14, color: colors.onSurfaceContainer),
+            const Spacer(),
+            MiuixButton(
+              onPressed: _busy || count == 0 ? null : _downloadSelected,
+              colors: MiuixButtonColors(
+                color: colors.primary,
+                disabledColor: colors.primaryVariant,
+                contentColor: Colors.white,
+                disabledContentColor: Colors.white,
+              ),
+              child: MiuixLoadingSwitcher(
+                loading: _busy,
+                child: MiuixText('下载($count)', color: Colors.white, fontSize: 14),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
