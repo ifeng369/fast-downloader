@@ -243,6 +243,7 @@ class _C139DrivePageState extends State<C139DrivePage>
 
   Future<void> _deleteFiles(Set<String> ids) async {
     if (ids.isEmpty || _deleting || _deleteConfirming) return;
+    if (!ids.any((id) => _files.any((f) => f.id == id))) return;
     _deleteConfirming = true;
     try {
       final count = ids.length;
@@ -628,7 +629,7 @@ class _C139DrivePageState extends State<C139DrivePage>
         ),
       appCompactTextButton(
         '删除',
-        onPressed: _downloading ? null : () => _deleteFiles(_selected),
+        onPressed: (_downloading || _deleting || _deleteConfirming) ? null : () => _deleteFiles(_selected),
         color: Colors.redAccent,
       ),
       appCompactTextButton(

@@ -393,6 +393,7 @@ class _XunleiDrivePageState extends State<XunleiDrivePage>
   /// 把选中项移入回收站
   Future<void> _deleteFiles(Set<String> ids) async {
     if (ids.isEmpty || _deleting || _deleteConfirming) return;
+    if (!ids.any((id) => _files.any((f) => f.id == id))) return;
     _deleteConfirming = true;
     try {
       final count = ids.length;
@@ -629,7 +630,7 @@ class _XunleiDrivePageState extends State<XunleiDrivePage>
         ),
       appCompactTextButton(
         '删除',
-        onPressed: _downloading ? null : () => _deleteFiles(_selected),
+        onPressed: (_downloading || _deleting || _deleteConfirming) ? null : () => _deleteFiles(_selected),
         color: Colors.redAccent,
       ),
       appCompactTextButton(
