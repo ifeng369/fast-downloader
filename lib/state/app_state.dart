@@ -26,6 +26,7 @@ class AppState extends ChangeNotifier {
 
   static const _kC139Connections = 'c139_connections';
   static const _kAliyunConnections = 'aliyun_connections';
+  static const _kAliyunConnMigrated = 'aliyun_conn_64_migrated';
   static const _kTianyiConnections = 'tianyi_connections';
   static const _kMaxRunning = 'max_running';
   static const _kConnectionBudget = 'connection_budget';
@@ -68,7 +69,7 @@ class AppState extends ChangeNotifier {
   int c139Connections = 32;
 
   /// 阿里云盘每个文件下载线程数
-  int aliyunConnections = 8;
+  int aliyunConnections = 64;
 
   /// 天翼云盘每个文件下载线程数
   int tianyiConnections = 8;
@@ -185,7 +186,14 @@ class AppState extends ChangeNotifier {
     ucConnections = prefs.getInt(_kUcConnections) ?? 64;
     netdisk123Connections = prefs.getInt(_kNetdisk123Connections) ?? 128;
     c139Connections = prefs.getInt(_kC139Connections) ?? 32;
-    aliyunConnections = prefs.getInt(_kAliyunConnections) ?? 8;
+    aliyunConnections = prefs.getInt(_kAliyunConnections) ?? 64;
+    // 老版本默认 8 线程；被阿里云限速的文件单连接只有 ~28KB/s，
+    // 升级后一次性把旧默认值提到 64，用户之后手动选择的值不再覆盖。
+    if (!(prefs.getBool(_kAliyunConnMigrated) ?? false)) {
+      if (aliyunConnections <= 8) aliyunConnections = 64;
+      await prefs.setInt(_kAliyunConnections, aliyunConnections);
+      await prefs.setBool(_kAliyunConnMigrated, true);
+    }
     tianyiConnections = prefs.getInt(_kTianyiConnections) ?? 8;
     maxRunning = prefs.getInt(_kMaxRunning) ?? 4;
     connectionBudget = prefs.getInt(_kConnectionBudget) ?? 256;

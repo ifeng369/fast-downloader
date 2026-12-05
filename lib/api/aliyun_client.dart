@@ -811,9 +811,12 @@ class AliyunClient {
         'file_id': file.id,
         'expire_sec': 14400,
       });
-      final url = (data['url'] ??
-              data['download_url'] ??
+      // 与 YunGet/Alist 保持一致：优先直连地址，其次 CDN，最后才是网关 url。
+      // 部分被限速的文件（punish_flag=1）只有 url，单连接会被压到 ~28KB/s，
+      // 需要靠多线程叠加带宽。
+      final url = (data['download_url'] ??
               data['cdn_url'] ??
+              data['url'] ??
               data['internal_url'] ??
               '')
           .toString();
@@ -824,10 +827,12 @@ class AliyunClient {
     final data = await _post('/v2/file/get', {
       'drive_id': _cred.driveId,
       'file_id': file.id,
+      'fields': '*',
+      'url_expire_sec': 14400,
     });
-    final url = (data['url'] ??
-            data['download_url'] ??
+    final url = (data['download_url'] ??
             data['cdn_url'] ??
+            data['url'] ??
             '')
         .toString();
     if (url.isEmpty) throw AliyunException('未获取到下载地址');

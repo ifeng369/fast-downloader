@@ -430,7 +430,7 @@ class MePage extends StatelessWidget {
   }
 
   void _editAliyunConnections(BuildContext context, AppState app) {
-    final options = [1, 4, 8, 16, 32];
+    final options = [1, 4, 8, 16, 32, 64];
     _showThreadPicker(
       context,
       title: '阿里云盘线程',

@@ -22,6 +22,7 @@ import '../../widgets/netdisk_logo.dart';
 import '../login/uc_login_page.dart';
 import 'move_target_page.dart';
 import 'other_search_page.dart';
+import 'drive_nav.dart';
 
 /// UC 网盘文件浏览页（面包屑导航 + 多选批量下载）。
 class UcDrivePage extends StatefulWidget {
@@ -524,15 +525,27 @@ class _UcDrivePageState extends State<UcDrivePage>
       child: MiuixScaffold(
       topBar: MiuixTopAppBar(
         title: _selectMode ? '已选 ${_selected.length} 项' : 'UC 网盘',
-        navigationIcon: MiuixIconButton(
-          onPressed: () {
-            if (_handleBack()) return;
-            Navigator.of(context).pop();
-          },
-          child: MiuixIcon(
-              icon: Icons.arrow_back_ios_new_rounded,
-              tint: colors.onSurfaceContainer,
-              size: 20),
+        navigationIcon: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            MiuixIconButton(
+              onPressed: () {
+                if (_handleBack()) return;
+                Navigator.of(context).pop();
+              },
+              child: MiuixIcon(
+                  icon: Icons.arrow_back_ios_new_rounded,
+                  tint: colors.onSurfaceContainer,
+                  size: 20),
+            ),
+            MiuixIconButton(
+              onPressed: () => goToDriveHub(context),
+              child: MiuixIcon(
+                  icon: Icons.home_rounded,
+                  tint: colors.onSurfaceContainer,
+                  size: 20),
+            ),
+          ],
         ),
         actions: _selectMode
             ? [

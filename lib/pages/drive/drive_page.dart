@@ -23,6 +23,7 @@ import '../../widgets/miuix_common.dart';
 import 'move_target_page.dart';
 import 'search_page.dart';
 import '../login/login_page.dart';
+import 'drive_nav.dart';
 
 class DrivePage extends StatefulWidget {
   final String initialDirFid;
@@ -570,15 +571,27 @@ class _DrivePageState extends State<DrivePage>
         title: _selectMode ? '已选 ${_selected.length} 项' : '夸克网盘',
         navigationIcon: _selectMode
             ? null
-            : MiuixIconButton(
-                onPressed: () {
-            if (_handleBack()) return;
-            Navigator.of(context).pop();
-          },
-                child: MiuixIcon(
-                    icon: Icons.arrow_back_ios_new_rounded,
-                    tint: colors.onSurfaceContainer,
-                    size: 20),
+            : Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  MiuixIconButton(
+                    onPressed: () {
+                      if (_handleBack()) return;
+                      Navigator.of(context).pop();
+                    },
+                    child: MiuixIcon(
+                        icon: Icons.arrow_back_ios_new_rounded,
+                        tint: colors.onSurfaceContainer,
+                        size: 20),
+                  ),
+                  MiuixIconButton(
+                    onPressed: () => goToDriveHub(context),
+                    child: MiuixIcon(
+                        icon: Icons.home_rounded,
+                        tint: colors.onSurfaceContainer,
+                        size: 20),
+                  ),
+                ],
               ),
         actions: _selectMode
             ? [

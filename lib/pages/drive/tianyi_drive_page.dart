@@ -21,6 +21,7 @@ import '../../widgets/netdisk_logo.dart';
 import '../login/tianyi_login_page.dart';
 import 'move_target_page.dart';
 import 'other_search_page.dart';
+import 'drive_nav.dart';
 
 /// 阿里云盘（139）文件浏览页。
 class TianyiDrivePage extends StatefulWidget {
@@ -546,15 +547,27 @@ class _TianyiDrivePageState extends State<TianyiDrivePage>
       child: MiuixScaffold(
       topBar: MiuixTopAppBar(
         title: _selectMode ? '已选 ${_selected.length} 项' : '天翼云盘',
-        navigationIcon: MiuixIconButton(
-          onPressed: () {
-            if (_handleBack()) return;
-            Navigator.of(context).pop();
-          },
-          child: MiuixIcon(
-              icon: Icons.arrow_back_ios_new_rounded,
-              tint: colors.onSurfaceContainer,
-              size: 20),
+        navigationIcon: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            MiuixIconButton(
+              onPressed: () {
+                if (_handleBack()) return;
+                Navigator.of(context).pop();
+              },
+              child: MiuixIcon(
+                  icon: Icons.arrow_back_ios_new_rounded,
+                  tint: colors.onSurfaceContainer,
+                  size: 20),
+            ),
+            MiuixIconButton(
+              onPressed: () => goToDriveHub(context),
+              child: MiuixIcon(
+                  icon: Icons.home_rounded,
+                  tint: colors.onSurfaceContainer,
+                  size: 20),
+            ),
+          ],
         ),
         actions: _selectMode
             ? [
