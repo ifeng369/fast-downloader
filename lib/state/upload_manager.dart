@@ -21,6 +21,7 @@ import '../state/c139_state.dart';
 import '../state/tianyi_state.dart';
 import '../state/netdisk123_state.dart';
 import '../state/uc_state.dart';
+import '../state/weiyun_state.dart';
 import '../state/xunlei_state.dart';
 import '../utils/app_logger.dart';
 import '../utils/mime.dart';
@@ -30,7 +31,7 @@ enum UploadStatus { pending, uploading, paused, done, failed, canceled }
 
 enum UploadStage { queued, hashing, uploading, merging }
 
-enum UploadProvider { quark, uc, xunlei, netdisk123, c139, aliyun, tianyi }
+enum UploadProvider { quark, uc, xunlei, netdisk123, c139, aliyun, tianyi, weiyun }
 
 class UploadTask {
   final String id;
@@ -579,6 +580,15 @@ class UploadManager extends ChangeNotifier {
           onProgress: progress,
         );
         break;
+      case UploadProvider.weiyun:
+        await WeiyunState.I.client.uploadFile(
+          file: file,
+          fileName: task.fileName,
+          parentId: targetId,
+          cancelToken: task.cancelToken,
+          onProgress: progress,
+        );
+        break;
       case UploadProvider.quark:
         return;
     }
@@ -715,6 +725,13 @@ class UploadManager extends ChangeNotifier {
         return AliyunState.I.client.createFolder(parentId, name);
       case UploadProvider.tianyi:
         return TianyiState.I.client.createFolder(parentId, name);
+      case UploadProvider.weiyun:
+        final path = await WeiyunState.I.client.getDirPath(parentId);
+        final ppdirKey =
+            path.isNotEmpty ? path.last.pdirKey : WeiyunState.I.rootParentKey;
+        final folder =
+            await WeiyunState.I.client.createFolder(parentId, ppdirKey, name);
+        return folder.id;
     }
   }
 

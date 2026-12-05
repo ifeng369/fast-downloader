@@ -10,6 +10,7 @@ import 'package:webview_flutter_windows/webview_flutter_windows.dart';
 
 import '../../api/quark_client.dart';
 import '../../api/uc_client.dart';
+import '../../api/weiyun_client.dart';
 import '../../core/web_cookies.dart';
 import '../../state/app_state.dart';
 import '../../state/netdisk123_state.dart';
@@ -17,8 +18,9 @@ import '../../state/uc_state.dart';
 import '../../state/aliyun_state.dart';
 import '../../state/c139_state.dart';
 import '../../state/tianyi_state.dart';
+import '../../state/weiyun_state.dart';
 
-enum WebLoginProvider { quark, uc, netdisk123, c139, aliyun, tianyi }
+enum WebLoginProvider { quark, uc, netdisk123, c139, aliyun, tianyi, weiyun }
 
 const _desktopUa =
     'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '
@@ -73,6 +75,7 @@ class _WebLoginPageState extends State<WebLoginPage> {
   bool get _isC139 => widget.provider == WebLoginProvider.c139;
   bool get _isAliyun => widget.provider == WebLoginProvider.aliyun;
   bool get _isTianyi => widget.provider == WebLoginProvider.tianyi;
+  bool get _isWeiyun => widget.provider == WebLoginProvider.weiyun;
   bool get _useStorageToken => _isPan123 || _isAliyun;
 
   /// 夸克/UC 走 cookie；123 的登录态是页面里的 token
@@ -85,6 +88,7 @@ class _WebLoginPageState extends State<WebLoginPage> {
     WebLoginProvider.c139 => '网页登录移动云盘',
     WebLoginProvider.aliyun => '网页登录阿里云盘',
     WebLoginProvider.tianyi => '网页登录天翼云盘',
+    WebLoginProvider.weiyun => '网页登录腾讯微云',
   };
 
   String get _ua => switch (widget.provider) {
@@ -94,6 +98,7 @@ class _WebLoginPageState extends State<WebLoginPage> {
     WebLoginProvider.c139 => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
     WebLoginProvider.aliyun => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
     WebLoginProvider.tianyi => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+    WebLoginProvider.weiyun => WeiyunClient.uaPc,
   };
 
   String get _loginUrl => switch (widget.provider) {
@@ -103,6 +108,7 @@ class _WebLoginPageState extends State<WebLoginPage> {
     WebLoginProvider.c139 => 'https://yun.139.com/w/#/',
     WebLoginProvider.aliyun => 'https://www.alipan.com/sign/in',
     WebLoginProvider.tianyi => 'https://cloud.189.cn/web/login.html',
+    WebLoginProvider.weiyun => 'https://www.weiyun.com/',
   };
 
   /// 登录态 cookie 名（夸克/UC 都是 Alibaba 系，均用 __pus）
@@ -143,6 +149,16 @@ class _WebLoginPageState extends State<WebLoginPage> {
       'https://e.189.cn',
       'https://api.cloud.189.cn',
     ],
+    WebLoginProvider.weiyun => [
+      'https://www.weiyun.com',
+      'https://weiyun.com',
+      'https://www.qq.com',
+      'https://qq.com',
+      'https://ssl.ptlogin2.weiyun.com',
+      'https://xui.ptlogin2.weiyun.com',
+      'https://open.weixin.qq.com',
+      'https://weixin.qq.com',
+    ],
   };
 
   List<String> get _domainSuffixes => switch (widget.provider) {
@@ -152,6 +168,7 @@ class _WebLoginPageState extends State<WebLoginPage> {
     WebLoginProvider.c139 => ['10086.cn', '139.com', 'feixin.10086.cn'],
     WebLoginProvider.aliyun => ['alipan.com', 'aliyundrive.com'],
     WebLoginProvider.tianyi => ['189.cn', 'cloud.189.cn'],
+    WebLoginProvider.weiyun => ['weiyun.com', 'qq.com', 'weixin.qq.com'],
   };
 
   String get _storageScript {
@@ -530,6 +547,8 @@ class _WebLoginPageState extends State<WebLoginPage> {
           err = await C139State.I.login(cookie);
         } else if (_isTianyi) {
           err = await TianyiState.I.login(cookie);
+        } else if (_isWeiyun) {
+          err = await WeiyunState.I.login(cookie);
         } else {
           err = await AppState.I.login(cookie);
         }
@@ -572,6 +591,14 @@ class _WebLoginPageState extends State<WebLoginPage> {
     }
     if (_isTianyi) {
       return cookieHeader.toUpperCase().contains('COOKIE_LOGIN_USER=');
+    }
+    if (_isWeiyun) {
+      final lower = cookieHeader.toLowerCase();
+      return lower.contains('wyctoken=') ||
+          lower.contains('p_skey=') ||
+          lower.contains('weiyun_qq_openid=') ||
+          lower.contains('weiyun_wx_openid=') ||
+          (lower.contains('access_token=') && lower.contains('openid='));
     }
     return false;
   }

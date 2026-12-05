@@ -9,6 +9,8 @@ import '../../api/tianyi_client.dart';
 import '../../api/netdisk123_client.dart';
 import '../../api/uc_client.dart';
 import '../../api/uc_models.dart';
+import '../../api/weiyun_client.dart';
+import '../../api/weiyun_models.dart';
 import '../../api/xunlei_client.dart';
 import '../../state/aliyun_state.dart';
 import '../../state/app_state.dart';
@@ -18,6 +20,7 @@ import '../../state/download_manager.dart';
 import '../../state/download_service.dart';
 import '../../state/netdisk123_state.dart';
 import '../../state/uc_state.dart';
+import '../../state/weiyun_state.dart';
 import '../../state/xunlei_state.dart';
 import '../../utils/app_logger.dart';
 import '../../utils/format.dart';
@@ -32,6 +35,7 @@ import 'c139_drive_page.dart';
 import 'tianyi_drive_page.dart';
 import 'netdisk123_drive_page.dart';
 import 'uc_drive_page.dart';
+import 'weiyun_drive_page.dart';
 import 'xunlei_drive_page.dart';
 
 class _SearchEntry {
@@ -40,6 +44,8 @@ class _SearchEntry {
   final bool isDir;
   final int size;
   final String space;
+  final String pdirKey;
+  final String ppdirKey;
 
   const _SearchEntry({
     required this.id,
@@ -47,6 +53,8 @@ class _SearchEntry {
     required this.isDir,
     required this.size,
     this.space = '',
+    this.pdirKey = '',
+    this.ppdirKey = '',
   });
 }
 
@@ -167,6 +175,19 @@ class _OtherSearchPageState extends State<OtherSearchPage> {
                   ))
               .toList();
           break;
+        case NetdiskProvider.weiyun:
+          final weiyunFiles = await WeiyunState.I.client.searchFiles(keyword);
+          results = weiyunFiles
+              .map((f) => _SearchEntry(
+                    id: f.id,
+                    name: f.name,
+                    isDir: f.isDir,
+                    size: f.size,
+                    pdirKey: f.pdirKey,
+                    ppdirKey: f.ppdirKey,
+                  ))
+              .toList();
+          break;
         case NetdiskProvider.quark:
           results = [];
           break;
@@ -192,6 +213,7 @@ class _OtherSearchPageState extends State<OtherSearchPage> {
         NetdiskProvider.c139 => '移动云盘',
         NetdiskProvider.tianyi => '天翼云盘',
         NetdiskProvider.aliyun => '阿里云盘',
+        NetdiskProvider.weiyun => '腾讯微云',
         NetdiskProvider.quark => '夸克网盘',
       };
 
@@ -363,6 +385,10 @@ class _OtherSearchPageState extends State<OtherSearchPage> {
           initialId: item.id,
           initialName: item.name,
         ),
+      NetdiskProvider.weiyun => WeiyunDrivePage(
+          initialDirKey: item.id,
+          initialName: item.name,
+        ),
       NetdiskProvider.quark => null,
     };
     if (page == null) return;
@@ -491,9 +517,38 @@ class _OtherSearchPageState extends State<OtherSearchPage> {
             fileName: item.name,
             cookie: '',
             path: base,
-            maxConnections: 8,
+            maxConnections: app.aliyunConnections,
             referer: AliyunClient.driveReferer,
             userAgent: AliyunClient.pcUa,
+          );
+          break;
+        case NetdiskProvider.weiyun:
+          final entry = WeiyunEntry(
+            id: item.id,
+            name: item.name,
+            isDir: false,
+            size: item.size,
+            sha: '',
+            mtime: 0,
+            pdirKey: item.pdirKey,
+            ppdirKey: item.ppdirKey,
+          );
+          final infos = await WeiyunState.I.client.getDownloadInfo([entry]);
+          if (infos.isEmpty || infos.first.url.isEmpty) {
+            throw Exception('未获取到下载地址');
+          }
+          final info = infos.first;
+          err = await DownloadService.addDirectUrl(
+            url: info.url,
+            fileName: info.fileName.isNotEmpty ? info.fileName : item.name,
+            cookie: info.downloadCookie.isEmpty
+                ? WeiyunState.I.client.cookie
+                : info.downloadCookie,
+            path: base,
+            batchTotal: 1,
+            maxConnections: app.weiyunConnections,
+            referer: WeiyunClient.referer,
+            userAgent: WeiyunClient.uaPc,
           );
           break;
         case NetdiskProvider.quark:

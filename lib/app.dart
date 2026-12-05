@@ -24,6 +24,7 @@ import 'state/netdisk123_state.dart';
 import 'state/share_inbox.dart';
 import 'state/uc_state.dart';
 import 'state/upload_manager.dart';
+import 'state/weiyun_state.dart';
 import 'state/xunlei_state.dart';
 import 'theme/app_theme.dart';
 import 'theme/yunget_tokens.dart';
@@ -109,6 +110,7 @@ class _QuarkLiteAppState extends State<QuarkLiteApp>
     unawaited(C139State.I.init());
     unawaited(AliyunState.I.init());
     unawaited(TianyiState.I.init());
+    unawaited(WeiyunState.I.init());
     unawaited(AutoUpdater.init(currentVersion: UpdateChecker.currentVersion));
     unawaited(_bootEngine());
     DownloadManager.I.startPolling();
@@ -492,14 +494,16 @@ class _WindowsStatusCorner extends StatelessWidget {
         child: ListenableBuilder(
           listenable: DownloadManager.I,
           builder: (context, _) {
-            final speed = DownloadManager.I.tasks
+            final running = DownloadManager.I.tasks
                 .where((task) => task.status == GopeedStatus.running)
-                .fold<int>(0, (sum, task) => sum + task.speed);
+                .toList();
+            final speed =
+                running.fold<int>(0, (sum, task) => sum + task.speed);
             return Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
-                if (speed > 0) ...[
+                if (running.isNotEmpty) ...[
                   MiuixText(
                     formatSpeed(speed),
                     fontSize: 11,

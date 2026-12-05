@@ -186,6 +186,12 @@ class MePage extends StatelessWidget {
                 summary: '默认每文件 ${app.ucConnections} 线程',
                 icon: Icons.cloud_done_rounded,
                 onClick: () => _editUcConnections(context, app)),
+            const MiuixHorizontalDivider(),
+            arrowPref(
+                title: '腾讯微云线程',
+                summary: '默认每文件 ${app.weiyunConnections} 线程',
+                icon: Icons.cloud_rounded,
+                onClick: () => _editWeiyunConnections(context, app)),
           ],
           const MiuixHorizontalDivider(),
           arrowPref(
@@ -462,6 +468,18 @@ class MePage extends StatelessWidget {
       current: app.ucConnections,
       unit: '线程',
       onPick: (n) => app.setUcConnections(n),
+    );
+  }
+
+  void _editWeiyunConnections(BuildContext context, AppState app) {
+    final options = [4, 8, 16, 32, 64];
+    _showThreadPicker(
+      context,
+      title: '腾讯微云线程',
+      options: options,
+      current: app.weiyunConnections,
+      unit: '线程',
+      onPick: (n) => app.setWeiyunConnections(n),
     );
   }
 

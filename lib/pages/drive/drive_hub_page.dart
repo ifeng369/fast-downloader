@@ -7,6 +7,7 @@ import '../../state/c139_state.dart';
 import '../../state/tianyi_state.dart';
 import '../../state/netdisk123_state.dart';
 import '../../state/uc_state.dart';
+import '../../state/weiyun_state.dart';
 import '../../state/xunlei_state.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/miuix_common.dart';
@@ -19,6 +20,7 @@ import '../login/tianyi_login_page.dart';
 import '../login/login_page.dart';
 import '../login/netdisk123_login_page.dart';
 import '../login/uc_login_page.dart';
+import '../login/weiyun_login_page.dart';
 import '../login/xunlei_login_page.dart';
 import 'aliyun_drive_page.dart';
 import 'c139_drive_page.dart';
@@ -26,6 +28,7 @@ import 'tianyi_drive_page.dart';
 import 'drive_page.dart';
 import 'netdisk123_accounts_page.dart';
 import 'uc_drive_page.dart';
+import 'weiyun_drive_page.dart';
 import 'xunlei_drive_page.dart';
 
 class DriveHubPage extends StatelessWidget {
@@ -42,6 +45,7 @@ class DriveHubPage extends StatelessWidget {
         C139State.I,
         AliyunState.I,
         TianyiState.I,
+        WeiyunState.I,
       ]),
       builder: (context, _) {
         final colors = MiuixTheme.of(context).colors;
@@ -72,15 +76,8 @@ class DriveHubPage extends StatelessWidget {
                     _buildAliyunCard(context),
                     const SizedBox(height: 14),
                     _buildTianyiCard(context),
-                    const SizedBox(height: 20),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 4),
-                      child: MiuixText(
-                        '更多网盘陆续接入中…',
-                        color: colors.onSurfaceSecondary,
-                        fontSize: 12,
-                      ),
-                    ),
+                    const SizedBox(height: 14),
+                    _buildWeiyunCard(context),
                   ]),
                 ),
               ),
@@ -249,6 +246,41 @@ class DriveHubPage extends StatelessWidget {
                 danger: true,
               );
               if (ok == true) await AliyunState.I.logout();
+            }
+          : null,
+    );
+  }
+
+  Widget _buildWeiyunCard(BuildContext context) {
+    final s = WeiyunState.I;
+    final logged = s.isLoggedIn;
+    final name = s.username;
+    return _DriveCard(
+      iconWidget: const NetdiskLogo(
+          provider: NetdiskProvider.weiyun, size: 52, radius: 14),
+      title: '腾讯微云',
+      subtitle: logged ? (name.isNotEmpty ? '$name · 已登录' : '已登录') : '未登录，点击登录',
+      statusColor:
+          logged ? AppColors.green : MiuixTheme.of(context).colors.onSurfaceSecondary,
+      onTap: () {
+        if (!logged) {
+          Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const WeiyunLoginPage()));
+          return;
+        }
+        Navigator.of(context).push(
+            MaterialPageRoute(builder: (_) => const WeiyunDrivePage()));
+      },
+      onLongPress: logged
+          ? () async {
+              final ok = await confirmMiuix(
+                context,
+                title: '退出腾讯微云',
+                content: '确定退出账号「$name」？',
+                confirmText: '退出',
+                danger: true,
+              );
+              if (ok == true) await WeiyunState.I.logout();
             }
           : null,
     );
