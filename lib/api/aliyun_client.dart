@@ -770,8 +770,8 @@ class AliyunClient {
           url,
           data: Stream.fromIterable([bytes]),
           options: Options(
+            contentType: '',
             headers: {
-              'Content-Type': 'application/octet-stream',
               'Content-Length': len.toString(),
             },
             validateStatus: (_) => true,
