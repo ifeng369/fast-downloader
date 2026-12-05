@@ -665,7 +665,7 @@ class _DrivePageState extends State<DrivePage>
       appCompactTextButton(
         '删除',
         onPressed:
-            (_busy || _deleting || _deleteConfirming || count == 0) ? null : () => _deleteFiles(_selected),
+            (_busy || _deleteConfirming || count == 0) ? null : () => _deleteFiles(_selected),
         color: AppColors.red,
       ),
       appCompactTextButton(
@@ -743,7 +743,7 @@ class _DrivePageState extends State<DrivePage>
     return AppCard(
       colors: appListCardColors(context),
       onPressed: () {
-        if (_deleting || _deleteConfirming) return;
+        if (_busy || _deleteConfirming) return;
         if (_selectMode) {
           _toggleSelect(file);
         } else if (file.isDir) {
