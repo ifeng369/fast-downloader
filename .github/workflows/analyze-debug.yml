@@ -20,19 +20,13 @@ jobs:
       - name: Analyze
         run: |
           set +e
-          {
-            echo "== flutter pub get =="
-            flutter pub get
-            echo "== flutter analyze =="
-            flutter analyze --no-fatal-infos --no-fatal-warnings
-          } > analyze.log 2>&1
+          flutter pub get > pubget.log 2>&1
+          echo "== pub get exit: $? =="
+          tail -40 pubget.log
+          flutter analyze --no-fatal-infos --no-fatal-warnings > analyze.log 2>&1
+          echo "== analyze exit: $? =="
+          echo "== ERRORS =="
+          grep -nE "error •|error:" analyze.log | head -60
+          echo "== TAIL =="
+          tail -60 analyze.log
           exit 0
-      - name: Publish log
-        run: |
-          echo '```' >> "$GITHUB_STEP_SUMMARY"
-          grep -E "error|Error|FAILURE|failed" analyze.log | head -60 >> "$GITHUB_STEP_SUMMARY"
-          echo '```' >> "$GITHUB_STEP_SUMMARY"
-          echo '---FULL---' >> "$GITHUB_STEP_SUMMARY"
-          echo '```' >> "$GITHUB_STEP_SUMMARY"
-          tail -c 40000 analyze.log >> "$GITHUB_STEP_SUMMARY"
-          echo '```' >> "$GITHUB_STEP_SUMMARY"
