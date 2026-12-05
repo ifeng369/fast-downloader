@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_foreground_task/flutter_foreground_task.dart';
 import 'package:flutter_miuix/miuix.dart';
 
 import 'core/auto_updater.dart';
@@ -70,6 +71,15 @@ class _QuarkLiteAppState extends State<QuarkLiteApp>
     try {
       DownloadManager.I.startPolling();
     } catch (_) {}
+  }
+
+  void _minimizeToBackground() {
+    if (kIsWeb) return;
+    if (Platform.isAndroid) {
+      try {
+        FlutterForegroundTask.minimizeApp();
+      } catch (_) {}
+    }
   }
 
   /// 取走原生侧暂存的分享文本并交给解析页
@@ -175,7 +185,14 @@ class _QuarkLiteAppState extends State<QuarkLiteApp>
           );
         },
         home: _ready
-            ? RootPage(snackbarHost: _snackbarHost)
+            ? PopScope(
+                canPop: false,
+                onPopInvokedWithResult: (didPop, result) {
+                  if (didPop) return;
+                  _minimizeToBackground();
+                },
+                child: RootPage(snackbarHost: _snackbarHost),
+              )
             : _BootView(error: _bootError, snackbarHost: _snackbarHost),
       ),
     );
