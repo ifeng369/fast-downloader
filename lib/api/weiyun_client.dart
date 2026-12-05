@@ -188,7 +188,9 @@ class WeiyunClient {
     };
   }
 
-  String _uploadJson(String name, int cmd, Map<String, dynamic> data) {
+  /// 上传协议的 JSON 体：req_header / req_body 必须是 JSON 对象。
+  /// 预上传接口直接发送该对象；分片接口把它 jsonEncode 后放进 multipart 的 json 字段。
+  Map<String, dynamic> _uploadBody(String name, int cmd, Map<String, dynamic> data) {
     final header = {
       'cmd': cmd,
       'appid': _appId,
@@ -198,14 +200,14 @@ class WeiyunClient {
       'version': 3,
       'user_flag': 0,
     };
-    return jsonEncode({
-      'req_header': jsonEncode(header),
-      'req_body': jsonEncode({
+    return {
+      'req_header': header,
+      'req_body': {
         'ReqMsg_body': {
           'weiyun.${name}MsgReq_body': data,
         },
-      }),
-    });
+      },
+    };
   }
 
   Map<String, String> _headers() => {
@@ -578,7 +580,7 @@ class WeiyunClient {
     };
     final preResp = await _dio.post(
       _preUploadUrl,
-      data: _uploadJson('PreUpload', 247120, preData),
+      data: _uploadBody('PreUpload', 247120, preData),
       options: Options(headers: _headers()),
       cancelToken: cancelToken,
     );
@@ -673,13 +675,13 @@ class WeiyunClient {
     required int destCount,
     CancelToken? cancelToken,
   }) async {
-    final json = _uploadJson('AddChannel', 247122, {
+    final json = jsonEncode(_uploadBody('AddChannel', 247122, {
       'upload_key': uploadKey,
       'ex': ex,
       'orig_channel_count': origCount,
       'dest_channel_count': destCount,
       'speed': 4303,
-    });
+    }));
     final resp = await _uploadDio.post(
       _uploadUrl,
       data: FormData.fromMap({'json': json}),
@@ -738,11 +740,11 @@ class WeiyunClient {
     required Uint8List bytes,
     CancelToken? cancelToken,
   }) async {
-    final json = _uploadJson('UploadPiece', 247121, {
+    final json = jsonEncode(_uploadBody('UploadPiece', 247121, {
       'upload_key': uploadKey,
       'ex': ex,
       'channel': {'id': channelId, 'offset': offset, 'len': len},
-    });
+    }));
     final form = FormData.fromMap({
       'json': json,
       'upload': MultipartFile.fromBytes(bytes, filename: 'blob'),
