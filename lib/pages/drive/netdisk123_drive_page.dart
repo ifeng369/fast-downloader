@@ -50,7 +50,6 @@ class _Netdisk123DrivePageState extends State<Netdisk123DrivePage>
   bool _deleting = false;
   bool _deleteConfirming = false;
   bool _logoutConfirming = false;
-  DateTime? _deleteLastAt;
   bool _managing = false;
 
   Netdisk123Client get _client => Netdisk123State.I.client;
@@ -496,39 +495,45 @@ class _Netdisk123DrivePageState extends State<Netdisk123DrivePage>
   /// 把选中项移入回收站
   Future<void> _deleteFiles(Set<String> ids) async {
     if (ids.isEmpty || _deleting || _deleteConfirming) return;
-    final _deleteNow = DateTime.now();
-    if (_deleteLastAt != null && _deleteNow.difference(_deleteLastAt!) < const Duration(seconds: 2)) return;
-    _deleteLastAt = _deleteNow;
+    final targets = ids.toList();
+    final targetSet = targets.toSet();
+    if (!targets.any((id) => _files.any((f) => f.id == id))) return;
     _deleteConfirming = true;
     if (mounted) setState(() {});
     try {
-      final count = ids.length;
+      final count = targets.length;
       final ok = await confirmMiuix(
         context,
         title: '删除文件',
-        content: '将把选中的 $count 项移入回收站，确定？',
+        content: '将选中的 $count 项移入回收站，确定？',
         confirmText: '删除',
         danger: true,
       );
-      // 确认弹窗是异步的，回来后再用 context 需要 mounted 校验
       if (ok != true || !mounted) return;
       setState(() => _deleting = true);
+      var success = false;
       try {
-        await _client.deleteFiles(ids.toList());
-        _toast('已移入回收站 $count 项');
-        _exitSelectMode();
-        await _load();
+        await _client.deleteFiles(targets);
+        success = true;
       } catch (e) {
         AppLogger.I.e('netdisk123', '删除失败: $e');
         _toast('删除失败: $e');
-      } finally {
-        if (mounted) setState(() => _deleting = false);
+      }
+      if (!mounted) return;
+      _exitSelectMode();
+      await _load();
+      if (success && mounted) {
+        setState(() {
+          _files.removeWhere((f) => targetSet.contains(f.id));
+        });
+        _toast('已移入回收站 $count 个');
       }
     } finally {
       _deleteConfirming = false;
-      if (mounted) setState(() {});
+      if (mounted) setState(() => _deleting = false);
     }
   }
+
 
   /// 展开选中项为 (file, 相对路径) 列表
   Future<List<(Netdisk123File, String)>> _expandSelection(
@@ -914,7 +919,6 @@ class _Netdisk123DrivePageState extends State<Netdisk123DrivePage>
 
   void _showFileActions(Netdisk123File file) {
     if (_deleting || _deleteConfirming) return;
-    if (_deleteLastAt != null && DateTime.now().difference(_deleteLastAt!) < const Duration(seconds: 2)) return;
     MiuixActionSheet.show<String>(
       context,
       title: file.name,

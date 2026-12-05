@@ -50,7 +50,6 @@ class _UcDrivePageState extends State<UcDrivePage>
   bool _deleting = false;
   bool _deleteConfirming = false;
   bool _logoutConfirming = false;
-  DateTime? _deleteLastAt;
   bool _managing = false;
 
   UcClient get _client => UcState.I.client;
@@ -385,38 +384,47 @@ class _UcDrivePageState extends State<UcDrivePage>
   }
 
   /// 把选中项移入回收站
-  Future<void> _deleteFiles(Set<String> fids) async {
-    if (fids.isEmpty || _deleting || _deleteConfirming) return;
+  Future<void> _deleteFiles(Set<String> ids) async {
+    if (ids.isEmpty || _deleting || _deleteConfirming) return;
+    final targets = ids.toList();
+    final targetSet = targets.toSet();
+    if (!targets.any((id) => _files.any((f) => f.fid == id))) return;
     _deleteConfirming = true;
     if (mounted) setState(() {});
     try {
-      final count = fids.length;
+      final count = targets.length;
       final ok = await confirmMiuix(
         context,
         title: '删除文件',
-        content: '将把选中的 $count 项移入回收站，确定？',
+        content: '将选中的 $count 项移入回收站，确定？',
         confirmText: '删除',
         danger: true,
       );
-      // 确认弹窗是异步的，回来后再用 context 需要 mounted 校验
       if (ok != true || !mounted) return;
       setState(() => _deleting = true);
+      var success = false;
       try {
-        await _client.deleteFiles(fids.toList());
-        _toast('已移入回收站 $count 项');
-        _exitSelectMode();
-        await _load();
+        await _client.deleteFiles(targets);
+        success = true;
       } catch (e) {
         AppLogger.I.e('uc', '删除失败: $e');
         _toast('删除失败: $e');
-      } finally {
-        if (mounted) setState(() => _deleting = false);
+      }
+      if (!mounted) return;
+      _exitSelectMode();
+      await _load();
+      if (success && mounted) {
+        setState(() {
+          _files.removeWhere((f) => targetSet.contains(f.fid));
+        });
+        _toast('已移入回收站 $count 个');
       }
     } finally {
       _deleteConfirming = false;
-      if (mounted) setState(() {});
+      if (mounted) setState(() => _deleting = false);
     }
   }
+
 
   /// 展开选中项为 (fid, 相对路径) 列表（文件夹递归，限制层数与数量）
   Future<List<(String, String)>> _expandSelection(
@@ -810,7 +818,6 @@ class _UcDrivePageState extends State<UcDrivePage>
 
   void _showFileActions(UcFile file) {
     if (_deleting || _deleteConfirming) return;
-    if (_deleteLastAt != null && DateTime.now().difference(_deleteLastAt!) < const Duration(seconds: 2)) return;
     MiuixActionSheet.show<String>(
       context,
       title: file.fileName,

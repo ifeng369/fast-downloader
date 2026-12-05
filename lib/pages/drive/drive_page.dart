@@ -55,7 +55,6 @@ class _DrivePageState extends State<DrivePage>
   bool _busy = false;
   bool _deleteConfirming = false;
   bool _logoutConfirming = false;
-  DateTime? _deleteLastAt;
 
   /// Windows 窗口级拖放通道：把 explorer 拖入的文件/文件夹路径交给上传
   static const _dropChannel = MethodChannel('quarklite.com/drop');
@@ -398,38 +397,47 @@ class _DrivePageState extends State<DrivePage>
     }
   }
 
-  Future<void> _deleteFiles(Set<String> fids) async {
-    if (fids.isEmpty || _busy || _deleteConfirming) return;
-    final _deleteNow = DateTime.now();
-    if (_deleteLastAt != null && _deleteNow.difference(_deleteLastAt!) < const Duration(seconds: 2)) return;
-    _deleteLastAt = _deleteNow;
+  Future<void> _deleteFiles(Set<String> ids) async {
+    if (ids.isEmpty || _busy || _deleteConfirming) return;
+    final targets = ids.toList();
+    final targetSet = targets.toSet();
+    if (!targets.any((id) => _files.any((f) => f.fid == id))) return;
     _deleteConfirming = true;
     if (mounted) setState(() {});
     try {
+      final count = targets.length;
       final ok = await confirmMiuix(
         context,
         title: '删除确认',
-        content: '确定删除选中的 ${fids.length} 项吗？删除后将移入回收站。',
+        content: '确认删除选中的 $count 项？删除后可在回收站找回。',
         confirmText: '删除',
         danger: true,
       );
       if (ok != true || !mounted) return;
       setState(() => _busy = true);
+      var success = false;
       try {
-        await AppState.I.quark.deleteFiles(fids.toList());
-        _toast('已删除 ${fids.length} 项');
-        _exitSelectMode();
-        _load();
+        await AppState.I.quark.deleteFiles(targets);
+        success = true;
       } catch (e) {
+        AppLogger.I.e('quark', '删除失败: $e');
         _toast('删除失败: $e');
-      } finally {
-        if (mounted) setState(() => _busy = false);
+      }
+      if (!mounted) return;
+      _exitSelectMode();
+      await _load();
+      if (success && mounted) {
+        setState(() {
+          _files.removeWhere((f) => targetSet.contains(f.fid));
+        });
+        _toast('已删除 $count 个');
       }
     } finally {
       _deleteConfirming = false;
-      if (mounted) setState(() {});
+      if (mounted) setState(() => _busy = false);
     }
   }
+
 
   Future<void> _createFolder() async {
     if (!AppState.I.isLoggedIn || _busy) return;
@@ -802,7 +810,6 @@ class _DrivePageState extends State<DrivePage>
 
   void _showFileActions(QuarkFile file) {
     if (_busy || _deleteConfirming) return;
-    if (_deleteLastAt != null && DateTime.now().difference(_deleteLastAt!) < const Duration(seconds: 2)) return;
     MiuixActionSheet.show<String>(
       context,
       title: file.fileName,
