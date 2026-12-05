@@ -481,6 +481,7 @@ class _Netdisk123DrivePageState extends State<Netdisk123DrivePage>
   Future<void> _deleteFiles(Set<String> ids) async {
     if (ids.isEmpty || _deleting || _deleteConfirming) return;
     _deleteConfirming = true;
+    if (mounted) setState(() {});
     try {
       final count = ids.length;
       final ok = await confirmMiuix(
@@ -506,6 +507,7 @@ class _Netdisk123DrivePageState extends State<Netdisk123DrivePage>
       }
     } finally {
       _deleteConfirming = false;
+      if (mounted) setState(() {});
     }
   }
 
@@ -735,7 +737,7 @@ class _Netdisk123DrivePageState extends State<Netdisk123DrivePage>
         ),
       appCompactTextButton(
         '删除',
-        onPressed: _downloading ? null : () => _deleteFiles(_selected),
+        onPressed: (_downloading || _deleting || _deleteConfirming) ? null : () => _deleteFiles(_selected),
         color: Colors.redAccent,
       ),
       appCompactTextButton(

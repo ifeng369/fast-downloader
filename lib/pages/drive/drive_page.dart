@@ -399,6 +399,7 @@ class _DrivePageState extends State<DrivePage>
   Future<void> _deleteFiles(Set<String> fids) async {
     if (fids.isEmpty || _busy || _deleteConfirming) return;
     _deleteConfirming = true;
+    if (mounted) setState(() {});
     try {
       final ok = await confirmMiuix(
         context,
@@ -421,6 +422,7 @@ class _DrivePageState extends State<DrivePage>
       }
     } finally {
       _deleteConfirming = false;
+      if (mounted) setState(() {});
     }
   }
 

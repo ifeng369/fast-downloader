@@ -386,6 +386,7 @@ class _UcDrivePageState extends State<UcDrivePage>
   Future<void> _deleteFiles(Set<String> fids) async {
     if (fids.isEmpty || _deleting || _deleteConfirming) return;
     _deleteConfirming = true;
+    if (mounted) setState(() {});
     try {
       final count = fids.length;
       final ok = await confirmMiuix(
@@ -411,6 +412,7 @@ class _UcDrivePageState extends State<UcDrivePage>
       }
     } finally {
       _deleteConfirming = false;
+      if (mounted) setState(() {});
     }
   }
 
@@ -620,7 +622,7 @@ class _UcDrivePageState extends State<UcDrivePage>
         ),
       appCompactTextButton(
         '删除',
-        onPressed: _downloading ? null : () => _deleteFiles(_selected),
+        onPressed: (_downloading || _deleting || _deleteConfirming) ? null : () => _deleteFiles(_selected),
         color: Colors.redAccent,
       ),
       appCompactTextButton(

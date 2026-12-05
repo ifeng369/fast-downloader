@@ -395,6 +395,7 @@ class _XunleiDrivePageState extends State<XunleiDrivePage>
     if (ids.isEmpty || _deleting || _deleteConfirming) return;
     if (!ids.any((id) => _files.any((f) => f.id == id))) return;
     _deleteConfirming = true;
+    if (mounted) setState(() {});
     try {
       final count = ids.length;
       final ok = await confirmMiuix(
@@ -425,6 +426,7 @@ class _XunleiDrivePageState extends State<XunleiDrivePage>
       }
     } finally {
       _deleteConfirming = false;
+      if (mounted) setState(() {});
     }
   }
 
