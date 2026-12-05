@@ -199,14 +199,20 @@ class _XunleiDrivePageState extends State<XunleiDrivePage>
     _toast('已加入 ${result.files.length} 个上传任务，可在「上传」页查看');
   }
 
-  Future<void> _load() async {
+  Future<void> _load({bool retried = false}) async {
     if (!XunleiState.I.isLoggedIn) {
-      setState(() {
-        _files = [];
-        _error = '未登录';
-      });
-      return;
+      // 登录态已过期：先用记住的账号密码静默重登，成功则继续加载
+      final ok = await XunleiState.I.tryAutoLogin();
+      if (!ok) {
+        if (!mounted) return;
+        setState(() {
+          _files = [];
+          _error = '未登录';
+        });
+        return;
+      }
     }
+    if (!mounted) return;
     setState(() {
       _loading = true;
       _error = null;
@@ -221,6 +227,14 @@ class _XunleiDrivePageState extends State<XunleiDrivePage>
       }
     } catch (e) {
       AppLogger.I.e('xunlei', '文件列表失败: $e');
+      // 运行中 token 失效：静默重登后重试一次
+      if (!retried && XunleiState.isSessionError(e)) {
+        final ok = await XunleiState.I.recoverSession();
+        if (ok && mounted) {
+          await _load(retried: true);
+          return;
+        }
+      }
       if (mounted) {
         setState(() {
           _loading = false;

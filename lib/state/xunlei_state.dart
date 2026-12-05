@@ -32,6 +32,7 @@ class XunleiState extends ChangeNotifier {
   bool _ready = false;
   final Completer<void> _initCompleter = Completer<void>();
   Timer? _refreshTimer;
+  Future<bool>? _autoLoginInFlight;
 
   /// 当前账号容量信息（-1 表示未拉取/不可用）
   int _totalSize = -1;
@@ -120,6 +121,62 @@ class XunleiState extends ChangeNotifier {
     notifyListeners();
     return null;
   }
+
+  /// 登录态失效时，用记住的账号密码静默重登；已登录直接返回 true。
+  ///
+  /// 用户主动「退出登录」后 autoLogin=false，此时只回填不自动登录。
+  Future<bool> tryAutoLogin() {
+    if (client.hasLogin) return Future.value(true);
+    final existing = _autoLoginInFlight;
+    if (existing != null) return existing;
+    final f = _doAutoLogin();
+    _autoLoginInFlight = f;
+    f.whenComplete(() {
+      if (identical(_autoLoginInFlight, f)) _autoLoginInFlight = null;
+    });
+    return f;
+  }
+
+  Future<bool> _doAutoLogin() async {
+    // 等待 init 完成；若 init 还没启动则先启动
+    if (!_ready) {
+      await init();
+    } else {
+      await _initCompleter.future;
+    }
+    if (client.hasLogin) return true;
+    final autoLogin = (await _read(_kAutoLogin)) != '0';
+    final acc = savedAccount ?? '';
+    final pwd = savedPassword ?? '';
+    if (!autoLogin || acc.isEmpty || pwd.isEmpty) return false;
+    final err = await login(acc, pwd);
+    AppLogger.I.i('xunlei', '静默自动登录 ${err == null ? '成功' : '失败: $err'}');
+    return err == null;
+  }
+
+  /// 运行中会话失效时尝试恢复：先 refresh，失败后直接用记住的密码重登。
+  /// 网络异常导致 refresh 失败时不清除现有 token，避免误退出。
+  Future<bool> recoverSession() async {
+    if (!client.hasLogin) return tryAutoLogin();
+    final err = await client.refresh();
+    if (err == null) {
+      await _persist();
+      notifyListeners();
+      return true;
+    }
+    AppLogger.I.w('xunlei', '会话续期失败，尝试密码重登: $err');
+    final autoLogin = (await _read(_kAutoLogin)) != '0';
+    final acc = savedAccount ?? '';
+    final pwd = savedPassword ?? '';
+    if (!autoLogin || acc.isEmpty || pwd.isEmpty) return false;
+    final e2 = await login(acc, pwd);
+    return e2 == null;
+  }
+
+  /// 是否为登录态失效类错误（access/refresh token 过期）
+  static bool isSessionError(Object e) =>
+      e is XunleiException &&
+      (e.code == 4122 || e.code == 4121 || e.code == 10 || e.code == 16);
 
   /// 账号密码登录
   Future<String?> login(String account, String password) async {

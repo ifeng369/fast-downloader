@@ -187,14 +187,20 @@ class _Netdisk123DrivePageState extends State<Netdisk123DrivePage>
     _toast('已加入 ${result.files.length} 个上传任务，可在「上传」页查看');
   }
 
-  Future<void> _load() async {
+  Future<void> _load({bool retried = false}) async {
     if (!Netdisk123State.I.isLoggedIn) {
-      setState(() {
-        _files = [];
-        _error = '未登录';
-      });
-      return;
+      // 登录态已过期：先用记住的账号密码静默重登，成功则继续加载
+      final ok = await Netdisk123State.I.tryAutoLogin();
+      if (!ok) {
+        if (!mounted) return;
+        setState(() {
+          _files = [];
+          _error = '未登录';
+        });
+        return;
+      }
     }
+    if (!mounted) return;
     setState(() {
       _loading = true;
       _error = null;
@@ -209,6 +215,14 @@ class _Netdisk123DrivePageState extends State<Netdisk123DrivePage>
       }
     } catch (e) {
       AppLogger.I.e('netdisk123', '文件列表失败: $e');
+      // 运行中 token 失效：静默重登后重试一次
+      if (!retried && Netdisk123State.isSessionError(e)) {
+        final ok = await Netdisk123State.I.recoverSession();
+        if (ok && mounted) {
+          await _load(retried: true);
+          return;
+        }
+      }
       if (mounted) {
         setState(() {
           _loading = false;

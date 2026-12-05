@@ -69,6 +69,7 @@ class Netdisk123State extends ChangeNotifier {
   String? savedPassword;
 
   final Completer<void> _initCompleter = Completer<void>();
+  Future<bool>? _autoLoginInFlight;
 
   /// 当前活跃账号的容量信息（-1 表示未拉取/不可用）
   int _totalSize = -1;
@@ -149,6 +150,12 @@ class Netdisk123State extends ChangeNotifier {
           client.setToken(a.token);
           if (a.username.isNotEmpty && a.password.isNotEmpty) {
             client.setCredentials(a.username, a.password);
+          } else if (a.username.isNotEmpty &&
+              (savedPassword ?? '').isNotEmpty &&
+              _normalizeId(savedAccount ?? '') == a.id) {
+            // 账号记录里没存密码时，用「记住的账号密码」补上，保证 401 能自动重登
+            a.password = savedPassword!;
+            client.setCredentials(a.username, a.password);
           }
           if (a.token.isNotEmpty) {
             final ok = await client.validate();
@@ -176,6 +183,69 @@ class Netdisk123State extends ChangeNotifier {
     if (!_initCompleter.isCompleted) _initCompleter.complete();
     notifyListeners();
   }
+
+  /// 登录态失效时，用记住的账号密码静默重登；已登录直接返回 true。
+  Future<bool> tryAutoLogin() {
+    if (client.hasLogin) return Future.value(true);
+    final existing = _autoLoginInFlight;
+    if (existing != null) return existing;
+    final f = _doAutoLogin();
+    _autoLoginInFlight = f;
+    f.whenComplete(() {
+      if (identical(_autoLoginInFlight, f)) _autoLoginInFlight = null;
+    });
+    return f;
+  }
+
+  Future<bool> _doAutoLogin() async {
+    if (!_ready) {
+      await init();
+    } else {
+      await _initCompleter.future;
+    }
+    if (client.hasLogin) return true;
+    final a = active;
+    final acc = (a != null && a.username.isNotEmpty)
+        ? a.username
+        : (savedAccount ?? '');
+    final pwd = (a != null && a.password.isNotEmpty)
+        ? a.password
+        : (savedPassword ?? '');
+    if (acc.isEmpty || pwd.isEmpty) return false;
+    final err = await login(acc, pwd);
+    AppLogger.I.i('netdisk123', '静默自动登录 ${err == null ? '成功' : '失败: $err'}');
+    return err == null;
+  }
+
+  /// 运行中会话失效时尝试恢复：校验 token，失败后用记住的密码重登。
+  /// 网络异常导致校验失败时不清除现有 token，避免误退出。
+  Future<bool> recoverSession() async {
+    if (!client.hasLogin) return tryAutoLogin();
+    final ok = await client.validate();
+    if (ok) return true;
+    final a = active;
+    final acc = (a != null && a.username.isNotEmpty)
+        ? a.username
+        : (savedAccount ?? '');
+    final pwd = (a != null && a.password.isNotEmpty)
+        ? a.password
+        : (savedPassword ?? '');
+    if (acc.isEmpty || pwd.isEmpty) return false;
+    AppLogger.I.w('netdisk123', '会话失效，尝试密码重登');
+    final err = await client.signIn(acc, pwd);
+    if (err != null) return false;
+    if (a != null) {
+      a.token = client.token;
+      a.password = pwd;
+      await _persistAccounts();
+    }
+    await refreshQuota();
+    notifyListeners();
+    return true;
+  }
+
+  /// 是否为登录态失效类错误
+  static bool isSessionError(Object e) => e is Netdisk123Exception && e.code == 401;
 
   /// 密码登录：新增或更新账号，并切为活跃
   Future<String?> login(String account, String password) async {
@@ -263,9 +333,12 @@ class Netdisk123State extends ChangeNotifier {
     final a = active;
     if (a != null) {
       client.setToken(a.token);
-      if (a.username.isNotEmpty && a.password.isNotEmpty) {
-        client.setCredentials(a.username, a.password);
-      } else if (a.username.isNotEmpty) {
+      if (a.username.isNotEmpty && a.password.isEmpty &&
+          (savedPassword ?? '').isNotEmpty &&
+          _normalizeId(savedAccount ?? '') == a.id) {
+        a.password = savedPassword!;
+      }
+      if (a.username.isNotEmpty) {
         client.setCredentials(a.username, a.password);
       }
       // 校验
