@@ -117,13 +117,13 @@ class _MiuixLabelFieldState extends State<MiuixLabelField> {
       leadingIcon: widget.leadingIcon == null
           ? null
           : Padding(
-              padding: const EdgeInsets.only(right: 8),
+              padding: const EdgeInsets.only(left: 14, right: 8),
               child: widget.leadingIcon,
             ),
       trailingIcon: widget.trailingIcon == null
           ? null
           : Padding(
-              padding: const EdgeInsets.only(left: 8),
+              padding: const EdgeInsets.only(left: 8, right: 14),
               child: widget.trailingIcon,
             ),
       textStyle: widget.textStyle,
