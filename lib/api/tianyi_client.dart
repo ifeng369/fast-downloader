@@ -258,6 +258,101 @@ class TianyiClient {
     return int.tryParse(v?.toString() ?? '') ?? 0;
   }
 
+  /// 解析天翼云盘分享链接，返回 (shareCode, accessCode)。
+  static (String, String) parseShareUrl(String url) {
+    final decoded = Uri.decodeComponent(url);
+    final patterns = <RegExp>[
+      RegExp(r'cloud\.189\.cn/web/share\?code=([A-Za-z0-9]+)', caseSensitive: false),
+      RegExp(r'cloud\.189\.cn/t/([A-Za-z0-9]+)', caseSensitive: false),
+      RegExp(r'h5\.cloud\.189\.cn/share\.html#/t/([A-Za-z0-9]+)', caseSensitive: false),
+    ];
+    String shareCode = '';
+    for (final p in patterns) {
+      final m = p.firstMatch(decoded);
+      if (m != null && (m.group(1) ?? '').isNotEmpty) {
+        shareCode = m.group(1)!;
+        break;
+      }
+    }
+    if (shareCode.isEmpty) {
+      final uri = Uri.tryParse(url);
+      shareCode = uri?.queryParameters['code'] ?? '';
+    }
+    String accessCode = '';
+    final pwdMatch = RegExp(r'[?&]pwd=([^&]+)', caseSensitive: false).firstMatch(decoded);
+    if (pwdMatch != null) accessCode = pwdMatch.group(1)!;
+    final inline1 = RegExp(r'[（(]\s*访问码[：:]\s*([A-Za-z0-9]+)\s*[）)]').firstMatch(decoded);
+    if (inline1 != null) accessCode = inline1.group(1)!;
+    final inline2 = RegExp(r'\s+访问码[：:]\s*([A-Za-z0-9]+)').firstMatch(decoded);
+    if (inline2 != null) accessCode = inline2.group(1)!;
+    return (shareCode, accessCode);
+  }
+
+  /// 获取分享信息。
+  Future<Map<String, dynamic>> getShareInfo(String shareCode, {String accessCode = ''}) async {
+    if (accessCode.isNotEmpty) {
+      try {
+        await _getJson('https://cloud.189.cn/api/open/share/checkAccessCode.action', query: {
+          'shareCode': shareCode,
+          'accessCode': accessCode,
+        });
+      } catch (_) {}
+    }
+    final json = await _getJson('https://api.cloud.189.cn/open/share/getShareInfoByCodeV2.action', query: {
+      'noCache': '${DateTime.now().millisecondsSinceEpoch}',
+      'shareCode': shareCode,
+    });
+    return <String, dynamic>{
+      'fileId': (json['fileId'] ?? json['fileID'] ?? '').toString(),
+      'shareId': (json['shareId'] ?? '').toString(),
+      'shareMode': (json['shareMode'] ?? '').toString(),
+      'isFolder': json['isFolder'] == true || json['isFolder'] == 1 || json['isFolder'] == '1',
+      'fileName': (json['fileName'] ?? json['name'] ?? '').toString(),
+    };
+  }
+
+  /// 列出分享目录内容。
+  Future<List<TianyiFile>> listShare(String shareId, String fileId, bool isFolder,
+      {String accessCode = '', String shareMode = '1', int page = 1}) async {
+    final query = <String, String>{
+      'pageNum': '$page',
+      'pageSize': '60',
+      'fileId': fileId,
+      'shareDirFileId': fileId,
+      'isFolder': isFolder ? '1' : '0',
+      'shareId': shareId,
+      'shareMode': shareMode,
+      'iconOption': '5',
+      'orderBy': 'lastOpTime',
+      'descending': 'true',
+    };
+    if (accessCode.isNotEmpty) query['accessCode'] = accessCode;
+    final json = await _getJson('https://cloud.189.cn/api/open/share/listShareDir.action', query: query);
+    final data = (json['fileListAO'] as Map?)?.cast<String, dynamic>() ?? json;
+    final out = <TianyiFile>[];
+    final folders = (data['folderList'] as List?) ?? const [];
+    for (final item in folders) {
+      if (item is! Map) continue;
+      out.add(TianyiFile.fromJson(Map<String, dynamic>.from(item), isDir: true));
+    }
+    final files = (data['fileList'] as List?) ?? const [];
+    for (final item in files) {
+      if (item is! Map) continue;
+      out.add(TianyiFile.fromJson(Map<String, dynamic>.from(item), isDir: false));
+    }
+    return out;
+  }
+
+  /// 获取分享文件下载地址。
+  Future<String> getShareDownloadUrl(String fileId, String shareId) async {
+    final json = await _getJson('https://api.cloud.189.cn/open/file/getFileDownloadUrl.action', query: {
+      'fileId': fileId,
+      'shareId': shareId,
+      'dt': '1',
+    });
+    return (json['fileDownloadUrl'] ?? json['downloadUrl'] ?? json['url'] ?? '').toString();
+  }
+
   Future<List<TianyiFile>> searchFiles(String keyword, {bool recursive = true}) async {
     final q = keyword.trim();
     if (q.isEmpty) return const [];

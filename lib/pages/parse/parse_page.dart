@@ -21,6 +21,8 @@ import '../../widgets/page_title_sliver.dart';
 import '../drive/netdisk123_accounts_page.dart';
 import '../drive/xunlei_drive_page.dart';
 import 'aliyun_share_page.dart';
+import 'tianyi_share_page.dart';
+import '../../api/tianyi_client.dart';
 import 'netdisk123_share_page.dart';
 import 'share_files_page.dart';
 import 'uc_share_page.dart';
@@ -301,7 +303,30 @@ class _ParsePageState extends State<ParsePage> {
       return;
     }
     if (_detectType(url) == ShareType.tianyi) {
-      _toast('天翼云盘分享已识别，浏览/下载能力待接入');
+      final (shareCode, accessCode) = TianyiClient.parseShareUrl(url);
+      if (shareCode.isEmpty) {
+        _toast('无法识别的天翼云盘分享链接');
+        return;
+      }
+      setState(() => _parsing = true);
+      try {
+        final info = await TianyiClient().getShareInfo(shareCode, accessCode: accessCode);
+        if (info['fileId']?.toString().isEmpty ?? true) {
+          _toast('获取天翼云盘分享信息失败');
+          return;
+        }
+        if (!mounted) return;
+        Navigator.of(context).push(MaterialPageRoute(
+          builder: (_) => TianyiSharePage(
+            shareCode: shareCode,
+            accessCode: accessCode,
+          ),
+        ));
+      } catch (e) {
+        _toast('天翼云盘分享解析失败: $e');
+      } finally {
+        if (mounted) setState(() => _parsing = false);
+      }
       return;
     }
     if (_detectType(url) == ShareType.c139) {
