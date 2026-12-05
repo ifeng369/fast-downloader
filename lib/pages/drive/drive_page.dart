@@ -54,6 +54,7 @@ class _DrivePageState extends State<DrivePage>
   bool _downloading = false;
   bool _busy = false;
   bool _deleteConfirming = false;
+  bool _logoutConfirming = false;
   DateTime? _deleteLastAt;
 
   /// Windows 窗口级拖放通道：把 explorer 拖入的文件/文件夹路径交给上传
@@ -592,7 +593,7 @@ class _DrivePageState extends State<DrivePage>
                   child: MiuixIcon(icon: Icons.refresh_rounded, tint: colors.primary),
                 ),
                 MiuixIconButton(
-                  onPressed: _confirmLogout,
+                  onPressed: _logoutConfirming ? null : _confirmLogout,
                   child: MiuixIcon(icon: Icons.logout_rounded, tint: colors.primary),
                 ),
               ],
@@ -940,6 +941,9 @@ class _DrivePageState extends State<DrivePage>
   }
 
   Future<void> _confirmLogout() async {
+    if (_logoutConfirming) return;
+    _logoutConfirming = true;
+    try {
     final ok = await confirmMiuix(
       context,
       title: '退出夸克网盘',
@@ -962,6 +966,10 @@ class _DrivePageState extends State<DrivePage>
         });
         Navigator.of(context).pop();
       }
+    }
+  
+    } finally {
+      _logoutConfirming = false;
     }
   }
 }

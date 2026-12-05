@@ -6,6 +6,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../api/tianyi_client.dart';
+import '../core/web_cookies.dart';
 import '../utils/app_logger.dart';
 
 class TianyiState extends ChangeNotifier {
@@ -100,6 +101,7 @@ class TianyiState extends ChangeNotifier {
       final prefs = await SharedPreferences.getInstance();
       await prefs.remove(_kCredential);
     } catch (_) {}
+    await WebCookies.clear();
     AppLogger.I.i('tianyi', '已退出登录');
     notifyListeners();
   }

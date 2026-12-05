@@ -5,6 +5,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../api/c139_client.dart';
+import '../core/web_cookies.dart';
 import '../utils/app_logger.dart';
 
 /// 移动云盘（139）登录态。单账号 Cookie 持久化。
@@ -86,6 +87,7 @@ class C139State extends ChangeNotifier {
       final prefs = await SharedPreferences.getInstance();
       await prefs.remove(_kCookie);
     } catch (_) {}
+    await WebCookies.clear();
     AppLogger.I.i('c139', '已退出登录');
     notifyListeners();
   }

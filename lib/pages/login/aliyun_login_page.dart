@@ -6,6 +6,7 @@ import 'package:flutter_miuix/miuix.dart';
 
 import '../../state/aliyun_state.dart';
 import '../../widgets/miuix_common.dart';
+import 'account_login_view.dart';
 import 'web_login_page.dart';
 
 /// 阿里云盘登录页：网页登录（默认）+ 凭据登录。
@@ -17,8 +18,8 @@ class AliyunLoginPage extends StatefulWidget {
 }
 
 class _AliyunLoginPageState extends State<AliyunLoginPage> {
-  /// 默认选中“网页登录”（第 2 个 Tab）。
-  int _tabIndex = 1;
+  /// 默认选中“账号密码”。
+  int _tabIndex = 0;
 
   @override
   Widget build(BuildContext context) {
@@ -41,7 +42,7 @@ class _AliyunLoginPageState extends State<AliyunLoginPage> {
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 8),
               child: MiuixTabRow(
-                tabs: const ['凭据登录', '网页登录'],
+                tabs: const ['账号密码', '网页登录', '凭据登录'],
                 selectedTabIndex: _tabIndex,
                 onTabSelected: (i) => setState(() => _tabIndex = i),
               ),
@@ -50,8 +51,12 @@ class _AliyunLoginPageState extends State<AliyunLoginPage> {
               child: IndexedStack(
                 index: _tabIndex,
                 children: const [
-                  _TokenLoginView(),
+                  AccountLoginView(
+                    provider: WebLoginProvider.aliyun,
+                    providerName: '阿里云盘',
+                  ),
                   _WebLoginEntry(),
+                  _TokenLoginView(),
                 ],
               ),
             ),

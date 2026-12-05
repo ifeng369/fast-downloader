@@ -64,6 +64,12 @@ class WebCookies {
   }
 
   static Future<void> _clearWith(WebviewController controller) async {
+    // 阿里云盘 / 123 网盘的登录态存在 localStorage，只清 cookie 会“退不出去”
+    try {
+      await controller.executeScript(
+        "try{localStorage.clear();sessionStorage.clear();}catch(e){}",
+      );
+    } catch (_) {}
     try {
       await controller.clearCookies();
     } catch (_) {}

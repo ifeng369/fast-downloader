@@ -47,6 +47,7 @@ class _C139DrivePageState extends State<C139DrivePage>
   bool _downloading = false;
   bool _deleting = false;
   bool _deleteConfirming = false;
+  bool _logoutConfirming = false;
   DateTime? _deleteLastAt;
   bool _managing = false;
 
@@ -566,7 +567,7 @@ class _C139DrivePageState extends State<C139DrivePage>
                       icon: Icons.refresh_rounded, tint: colors.primary),
                 ),
                 MiuixIconButton(
-                  onPressed: _confirmLogout,
+                  onPressed: _logoutConfirming ? null : _confirmLogout,
                   child: MiuixIcon(
                       icon: Icons.logout_rounded, tint: colors.primary),
                 ),
@@ -857,6 +858,9 @@ class _C139DrivePageState extends State<C139DrivePage>
   }
 
   Future<void> _confirmLogout() async {
+    if (_logoutConfirming) return;
+    _logoutConfirming = true;
+    try {
     final ok = await confirmMiuix(
       context,
       title: '退出移动云盘',
@@ -877,6 +881,10 @@ class _C139DrivePageState extends State<C139DrivePage>
         });
         Navigator.of(context).pop();
       }
+    }
+  
+    } finally {
+      _logoutConfirming = false;
     }
   }
 

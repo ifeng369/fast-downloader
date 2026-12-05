@@ -32,7 +32,20 @@ const _desktopUa =
 class WebLoginPage extends StatefulWidget {
   final WebLoginProvider provider;
 
-  const WebLoginPage({super.key, required this.provider});
+  /// 账号密码登录时传入：打开登录页后自动填充。
+  final String? account;
+  final String? password;
+
+  /// 自动填充后是否自动点击「登录」按钮。
+  final bool autoSubmit;
+
+  const WebLoginPage({
+    super.key,
+    required this.provider,
+    this.account,
+    this.password,
+    this.autoSubmit = false,
+  });
 
   @override
   State<WebLoginPage> createState() => _WebLoginPageState();
@@ -46,6 +59,8 @@ class _WebLoginPageState extends State<WebLoginPage> {
   bool _submitting = false;
   bool _done = false;
   String _lastTried = '';
+  String _lastAutofillUrl = '';
+  String _currentUrl = '';
 
   /// 页面缩放（登录页是桌面版，手机上偏小）
   double _zoom = 1.0;
@@ -198,6 +213,7 @@ class _WebLoginPageState extends State<WebLoginPage> {
         NavigationDelegate(
           onPageFinished: (_) {
             _applyZoom();
+            _maybeAutofill();
             _checkLogin();
           },
           onWebResourceError: (e) {
@@ -238,8 +254,10 @@ class _WebLoginPageState extends State<WebLoginPage> {
       await controller.setZoomFactor(_zoom);
       await controller.loadUrl(_loginUrl);
       // 页面跳转后 WebView2 会重置缩放，这里跟随 url 变化重新应用
-      controller.url.listen((_) {
+      controller.url.listen((url) {
+        _currentUrl = url;
         Future<void>.delayed(const Duration(milliseconds: 300), _applyZoom);
+        Future<void>.delayed(const Duration(milliseconds: 600), _maybeAutofill);
       });
       if (!mounted) return;
       setState(() {
@@ -271,6 +289,113 @@ class _WebLoginPageState extends State<WebLoginPage> {
     if ((next - _zoom).abs() < 0.001) return;
     setState(() => _zoom = next);
     _applyZoom();
+  }
+
+  /// 账号密码登录：在登录页自动填充账号密码，可选自动点击登录。
+  Future<void> _maybeAutofill() async {
+    final account = widget.account;
+    final password = widget.password;
+    if (account == null || account.isEmpty) return;
+    if (password == null || password.isEmpty) return;
+    if (_done || _submitting) return;
+    try {
+      String url;
+      if (!kIsWeb && Platform.isWindows) {
+        url = _currentUrl;
+      } else {
+        url = await _androidController?.currentUrl() ?? '';
+      }
+      // 同一页面只自动填充一次，避免覆盖用户手动修改
+      if (url.isNotEmpty && url == _lastAutofillUrl) return;
+      _lastAutofillUrl = url;
+      final js = _autofillScript(account, password, widget.autoSubmit);
+      if (!kIsWeb && Platform.isWindows) {
+        await _winController?.executeScript(js);
+      } else {
+        await _androidController?.runJavaScript(js);
+      }
+    } catch (_) {}
+  }
+
+  static String _autofillScript(
+    String account,
+    String password,
+    bool autoSubmit,
+  ) {
+    final acc = jsonEncode(account);
+    final pwd = jsonEncode(password);
+    final auto = autoSubmit ? 'true' : 'false';
+    return r'''
+(function(){
+  var ACC = __ACC__;
+  var PWD = __PWD__;
+  var AUTO = __AUTO__;
+  function vis(el){
+    try { return !!(el && (el.offsetWidth || el.offsetHeight || el.getClientRects().length)); }
+    catch (e) { return false; }
+  }
+  function clickText(re){
+    var els = Array.prototype.slice.call(document.querySelectorAll('a,button,div,span,li,p'));
+    for (var i = 0; i < els.length; i++) {
+      var el = els[i];
+      if (!vis(el)) continue;
+      var t = (el.innerText || el.textContent || '').replace(/\s+/g, '');
+      if (t.length > 0 && t.length < 20 && re.test(t)) {
+        try { el.click(); return true; } catch (e) {}
+      }
+    }
+    return false;
+  }
+  function setVal(el, v){
+    if (!el) return false;
+    try {
+      var proto = el.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+      var d = Object.getOwnPropertyDescriptor(proto, 'value');
+      if (d && d.set) d.set.call(el, v); else el.value = v;
+    } catch (e) {
+      try { el.value = v; } catch (e2) { return false; }
+    }
+    try { el.dispatchEvent(new Event('input', { bubbles: true })); } catch (e) {}
+    try { el.dispatchEvent(new Event('change', { bubbles: true })); } catch (e) {}
+    return true;
+  }
+  function fill(){
+    var inputs = Array.prototype.slice.call(document.querySelectorAll('input')).filter(vis);
+    var user = inputs.filter(function(i){
+      return i.type !== 'password' && i.type !== 'hidden' &&
+        (i.type === 'text' || i.type === 'tel' || i.type === 'email' || i.type === 'number' || !i.type);
+    })[0];
+    var pass = inputs.filter(function(i){ return i.type === 'password'; })[0];
+    var a = setVal(user, ACC), b = setVal(pass, PWD);
+    if (a && b && AUTO) {
+      setTimeout(function(){
+        var els = Array.prototype.slice.call(document.querySelectorAll('button,a,input[type=submit],div[role=button],span'));
+        for (var i = 0; i < els.length; i++) {
+          var el = els[i];
+          if (!vis(el)) continue;
+          var t = (el.innerText || el.value || el.textContent || '').replace(/\s+/g, '');
+          if (/^(登录|登陆|立即登录|下一步|确定)$/.test(t)) {
+            try { el.click(); } catch (e) {}
+            break;
+          }
+        }
+      }, 350);
+    }
+    return a && b;
+  }
+  var hasPwd = !!document.querySelector('input[type=password]');
+  if (!hasPwd) {
+    clickText(/账号密码登录|账号登录|密码登录/);
+    setTimeout(fill, 900);
+  } else {
+    fill();
+  }
+  return 'ok';
+})()
+'''
+        .replaceFirst('__ACC__', acc)
+        .replaceFirst('__PWD__', pwd)
+        .replaceFirst('__AUTO__', auto);
   }
 
   void _setStatus(String msg) {

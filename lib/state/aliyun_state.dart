@@ -6,6 +6,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../api/aliyun_client.dart';
+import '../core/web_cookies.dart';
 import '../utils/app_logger.dart';
 
 /// 阿里云盘登录态。单账号 token JSON 持久化。
@@ -101,6 +102,7 @@ class AliyunState extends ChangeNotifier {
       final prefs = await SharedPreferences.getInstance();
       await prefs.remove(_kCredential);
     } catch (_) {}
+    await WebCookies.clear();
     AppLogger.I.i('aliyun', '已退出登录');
     notifyListeners();
   }

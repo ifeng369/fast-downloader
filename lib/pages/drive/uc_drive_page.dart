@@ -49,6 +49,7 @@ class _UcDrivePageState extends State<UcDrivePage>
   bool _downloading = false;
   bool _deleting = false;
   bool _deleteConfirming = false;
+  bool _logoutConfirming = false;
   DateTime? _deleteLastAt;
   bool _managing = false;
 
@@ -548,7 +549,7 @@ class _UcDrivePageState extends State<UcDrivePage>
                       icon: Icons.refresh_rounded, tint: colors.primary),
                 ),
                 MiuixIconButton(
-                  onPressed: () => _confirmLogout(),
+                  onPressed: _logoutConfirming ? null : () => _confirmLogout(),
                   child: MiuixIcon(
                       icon: Icons.logout_rounded, tint: colors.primary),
                 ),
@@ -875,6 +876,9 @@ class _UcDrivePageState extends State<UcDrivePage>
   }
 
   Future<void> _confirmLogout() async {
+    if (_logoutConfirming) return;
+    _logoutConfirming = true;
+    try {
     final ok = await confirmMiuix(
       context,
       title: '退出 UC 网盘',
@@ -885,6 +889,10 @@ class _UcDrivePageState extends State<UcDrivePage>
     if (ok == true) {
       await UcState.I.logout();
       if (mounted) Navigator.of(context).pop();
+    }
+  
+    } finally {
+      _logoutConfirming = false;
     }
   }
 

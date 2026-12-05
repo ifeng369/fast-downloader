@@ -416,8 +416,13 @@ class MiuixOverlayPanel {
   static OverlayEntry? _entry;
   static MiuixPopupRegistry? _registry;
   static Completer<void>? _closeCompleter;
+  static Future<void>? _lastClosed;
   static bool _closing = false;
   static bool _removalScheduled = false;
+
+  /// 最近一次弹层完全关闭的 Future（用于调用方等待关闭动画结束，避免关闭瞬间再次弹出）。
+  static Future<void> get lastClosed =>
+      _lastClosed ?? Future<void>.value();
 
   static Future<void> show({
     required BuildContext context,
@@ -433,6 +438,7 @@ class MiuixOverlayPanel {
   ) async {
     await _dismissActive();
     final completer = Completer<void>();
+    _lastClosed = completer.future;
     final registry = MiuixPopupRegistry();
     late OverlayEntry entry;
     entry = OverlayEntry(
@@ -515,6 +521,16 @@ class MiuixOverlayPanel {
   }
 }
 
+/// 弹窗去重：确认框/选择框同一时间只允许一个，避免连点或异步回调
+/// 在同一帧内重复调用导致弹窗叠加、关闭后又被重新弹出。
+bool _confirmDialogOpen = false;
+bool _confirmDialogBusy = false;
+bool _choiceDialogOpen = false;
+bool _choiceDialogBusy = false;
+
+/// 上一次 [miuixChoiceDialog] 是否因为已有弹窗而直接返回。
+bool get miuixChoiceDialogWasBusy => _choiceDialogBusy;
+
 /// 便捷确认对话框：返回 [Future<bool>]，true 表示用户确认。
 Future<bool> confirmMiuix(
   BuildContext context, {
@@ -542,9 +558,15 @@ Future<(bool, bool)> confirmMiuixCheck(
   bool checkInitial = false,
   String confirmText = '确定',
   bool danger = false,
-}) {
+}) async {
+  if (_confirmDialogOpen) {
+    _confirmDialogBusy = true;
+    return (false, false);
+  }
+  _confirmDialogBusy = false;
+  _confirmDialogOpen = true;
   final completer = Completer<(bool, bool)>();
-  MiuixOverlayPanel.show(
+  final closed = MiuixOverlayPanel.show(
     context: context,
     builder: (_) => _MiuixConfirmDialog(
       title: title,
@@ -556,7 +578,13 @@ Future<(bool, bool)> confirmMiuixCheck(
       completer: completer,
     ),
   );
-  return completer.future;
+  final result = await completer.future;
+  // 等遮罩关闭动画结束再释放防重入，避免关闭瞬间被再次触发导致弹窗重复
+  try {
+    await closed.timeout(const Duration(seconds: 5));
+  } catch (_) {}
+  _confirmDialogOpen = false;
+  return result;
 }
 
 /// 确认框内容；挂载在 MiuixOverlayPanel 之上（MiuixOverlayDialog show:true）。
@@ -795,9 +823,9 @@ Future<String?> miuixInputDialog(
   String? hint,
   String confirmText = '确定',
   String initialText = '',
-}) {
+}) async {
   final completer = Completer<String?>();
-  MiuixOverlayPanel.show(
+  final closed = MiuixOverlayPanel.show(
     context: context,
     builder: (_) => _MiuixInputDialog(
       title: title,
@@ -807,7 +835,12 @@ Future<String?> miuixInputDialog(
       completer: completer,
     ),
   );
-  return completer.future;
+  final result = await completer.future;
+  // 等遮罩关闭动画结束再返回，避免调用方在关闭瞬间再次触发
+  try {
+    await closed.timeout(const Duration(seconds: 5));
+  } catch (_) {}
+  return result;
 }
 
 class _MiuixInputDialog extends StatefulWidget {
@@ -904,9 +937,15 @@ Future<T?> miuixChoiceDialog<T>(
   required String Function(T) labelOf,
   required T current,
   String? hint,
-}) {
+}) async {
+  if (_choiceDialogOpen) {
+    _choiceDialogBusy = true;
+    return null;
+  }
+  _choiceDialogBusy = false;
+  _choiceDialogOpen = true;
   final completer = Completer<T?>();
-  MiuixOverlayPanel.show(
+  final closed = MiuixOverlayPanel.show(
     context: context,
     builder: (_) => _MiuixChoiceDialog(
       title: title,
@@ -917,7 +956,13 @@ Future<T?> miuixChoiceDialog<T>(
       completer: completer,
     ),
   );
-  return completer.future;
+  final result = await completer.future;
+  // 等遮罩关闭动画结束再释放防重入，避免关闭瞬间被再次触发导致弹窗重复
+  try {
+    await closed.timeout(const Duration(seconds: 5));
+  } catch (_) {}
+  _choiceDialogOpen = false;
+  return result;
 }
 
 class _MiuixChoiceDialog<T> extends StatefulWidget {

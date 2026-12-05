@@ -48,7 +48,7 @@ class UpdateChecker {
   /// 本地直接运行时回退到下方默认值（需与 pubspec.yaml 的 version 保持一致）
   static const currentVersion = String.fromEnvironment(
     'APP_VERSION',
-    defaultValue: '1.3.69',
+    defaultValue: '1.3.70',
   );
 
   static const repo = 'ifeng369/fast-downloader';
@@ -251,7 +251,8 @@ class UpdateChecker {
         },
         hint: '当前版本 $currentVersion$notes',
       );
-      // �ر�/����� ��  Ϊ���Ժ�����  �� � ��  �  �  ��  �  ��  � 
+      // 已有其他弹窗占用：本次不处理，避免把「稍后提醒」误写进去
+      if (miuixChoiceDialogWasBusy) return;
       if (choice == null) {
         await _saveDeferred(update.version);
         return;
@@ -299,6 +300,11 @@ class UpdateChecker {
           return;
       }
     } finally {
+      // 等弹窗关闭动画结束再释放，避免关闭瞬间被再次触发导致弹窗重复
+      try {
+        await MiuixOverlayPanel.lastClosed
+            .timeout(const Duration(seconds: 30));
+      } catch (_) {}
       _inFlight = false;
       checking.value = false;
     }

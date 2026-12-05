@@ -6,6 +6,7 @@ import 'package:flutter_miuix/miuix.dart';
 
 import '../../state/c139_state.dart';
 import '../../widgets/miuix_common.dart';
+import 'account_login_view.dart';
 import 'web_login_page.dart';
 
 /// 移动云盘登录页：网页登录（默认）+ Cookie 登录。
@@ -17,8 +18,8 @@ class C139LoginPage extends StatefulWidget {
 }
 
 class _C139LoginPageState extends State<C139LoginPage> {
-  /// 默认选中“网页登录”（第 2 个 Tab）。
-  int _tabIndex = 1;
+  /// 默认选中“账号密码”。
+  int _tabIndex = 0;
 
   @override
   Widget build(BuildContext context) {
@@ -41,7 +42,7 @@ class _C139LoginPageState extends State<C139LoginPage> {
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 8),
               child: MiuixTabRow(
-                tabs: const ['Cookie 登录', '网页登录'],
+                tabs: const ['账号密码', '网页登录', 'Cookie 登录'],
                 selectedTabIndex: _tabIndex,
                 onTabSelected: (i) => setState(() => _tabIndex = i),
               ),
@@ -50,8 +51,12 @@ class _C139LoginPageState extends State<C139LoginPage> {
               child: IndexedStack(
                 index: _tabIndex,
                 children: const [
-                  _CookieLoginView(),
+                  AccountLoginView(
+                    provider: WebLoginProvider.c139,
+                    providerName: '移动云盘',
+                  ),
                   _WebLoginEntry(),
+                  _CookieLoginView(),
                 ],
               ),
             ),

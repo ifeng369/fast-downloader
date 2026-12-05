@@ -49,6 +49,7 @@ class _Netdisk123DrivePageState extends State<Netdisk123DrivePage>
   bool _downloading = false;
   bool _deleting = false;
   bool _deleteConfirming = false;
+  bool _logoutConfirming = false;
   DateTime? _deleteLastAt;
   bool _managing = false;
 
@@ -681,7 +682,7 @@ class _Netdisk123DrivePageState extends State<Netdisk123DrivePage>
                       icon: Icons.refresh_rounded, tint: colors.primary),
                 ),
                 MiuixIconButton(
-                  onPressed: () => _confirmLogout(),
+                  onPressed: _logoutConfirming ? null : () => _confirmLogout(),
                   child: MiuixIcon(
                       icon: Icons.logout_rounded, tint: colors.primary),
                 ),
@@ -974,6 +975,9 @@ class _Netdisk123DrivePageState extends State<Netdisk123DrivePage>
   }
 
   Future<void> _confirmLogout() async {
+    if (_logoutConfirming) return;
+    _logoutConfirming = true;
+    try {
     final s = Netdisk123State.I;
     if (s.accounts.length > 1) {
       final choice = await MiuixActionSheet.show<String>(
@@ -1022,6 +1026,10 @@ class _Netdisk123DrivePageState extends State<Netdisk123DrivePage>
         });
         Navigator.of(context).pop();
       }
+    }
+  
+    } finally {
+      _logoutConfirming = false;
     }
   }
 

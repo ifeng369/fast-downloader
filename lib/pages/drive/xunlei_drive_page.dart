@@ -58,6 +58,7 @@ class _XunleiDrivePageState extends State<XunleiDrivePage>
   bool _downloading = false;
   bool _deleting = false;
   bool _deleteConfirming = false;
+  bool _logoutConfirming = false;
   DateTime? _deleteLastAt;
   bool _managing = false;
 
@@ -581,7 +582,7 @@ class _XunleiDrivePageState extends State<XunleiDrivePage>
                       icon: Icons.refresh_rounded, tint: colors.primary),
                 ),
                 MiuixIconButton(
-                  onPressed: () => _confirmLogout(),
+                  onPressed: _logoutConfirming ? null : () => _confirmLogout(),
                   child: MiuixIcon(
                       icon: Icons.logout_rounded, tint: colors.primary),
                 ),
@@ -866,6 +867,9 @@ class _XunleiDrivePageState extends State<XunleiDrivePage>
   }
 
   Future<void> _confirmLogout() async {
+    if (_logoutConfirming) return;
+    _logoutConfirming = true;
+    try {
     final ok = await confirmMiuix(
       context,
       title: '退出迅雷云盘',
@@ -887,6 +891,10 @@ class _XunleiDrivePageState extends State<XunleiDrivePage>
         });
         Navigator.of(context).pop();
       }
+    }
+  
+    } finally {
+      _logoutConfirming = false;
     }
   }
 

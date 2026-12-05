@@ -47,6 +47,7 @@ class _TianyiDrivePageState extends State<TianyiDrivePage>
   bool _downloading = false;
   bool _deleting = false;
   bool _deleteConfirming = false;
+  bool _logoutConfirming = false;
   DateTime? _deleteLastAt;
   bool _managing = false;
 
@@ -578,7 +579,7 @@ class _TianyiDrivePageState extends State<TianyiDrivePage>
                       icon: Icons.refresh_rounded, tint: colors.primary),
                 ),
                 MiuixIconButton(
-                  onPressed: _confirmLogout,
+                  onPressed: _logoutConfirming ? null : _confirmLogout,
                   child: MiuixIcon(
                       icon: Icons.logout_rounded, tint: colors.primary),
                 ),
@@ -869,9 +870,12 @@ class _TianyiDrivePageState extends State<TianyiDrivePage>
   }
 
   Future<void> _confirmLogout() async {
+    if (_logoutConfirming) return;
+    _logoutConfirming = true;
+    try {
     final ok = await confirmMiuix(
       context,
-      title: '退出阿里云盘',
+      title: '退出天翼云盘',
       content: '确定退出登录吗？退出后需要重新登录才能访问网盘文件。',
       confirmText: '退出',
       danger: true,
@@ -889,6 +893,10 @@ class _TianyiDrivePageState extends State<TianyiDrivePage>
         });
         Navigator.of(context).pop();
       }
+    }
+  
+    } finally {
+      _logoutConfirming = false;
     }
   }
 
