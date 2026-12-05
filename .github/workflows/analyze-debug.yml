@@ -27,6 +27,7 @@ jobs:
             flutter analyze --no-fatal-infos --no-fatal-warnings
           } > analyze.log 2>&1
       - name: Commit log
+        if: always()
         run: |
           git config user.name "ci-bot"
           git config user.email "ci-bot@users.noreply.github.com"
