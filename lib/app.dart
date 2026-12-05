@@ -497,20 +497,22 @@ class _WindowsStatusCorner extends StatelessWidget {
                 .fold<int>(0, (sum, task) => sum + task.speed);
             return Column(
               mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.center,
               children: [
                 if (speed > 0) ...[
                   MiuixText(
                     formatSpeed(speed),
                     fontSize: 11,
+                    textAlign: TextAlign.center,
                     color: colors.primary,
                   ),
-                  // 与版本号之间留 5 行间距。
-                  const SizedBox(height: 70),
+                  // 与版本号之间留两行间距。
+                  const SizedBox(height: 28),
                 ],
                 MiuixText(
                   'v${UpdateChecker.currentVersion}',
                   fontSize: 11,
+                  textAlign: TextAlign.center,
                   color: colors.onSurfaceSecondary,
                 ),
               ],
