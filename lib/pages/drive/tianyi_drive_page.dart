@@ -47,6 +47,7 @@ class _TianyiDrivePageState extends State<TianyiDrivePage>
   bool _downloading = false;
   bool _deleting = false;
   bool _deleteConfirming = false;
+  DateTime? _deleteLastAt;
   bool _managing = false;
 
   TianyiClient get _client => TianyiState.I.client;
@@ -255,6 +256,9 @@ class _TianyiDrivePageState extends State<TianyiDrivePage>
   }
   Future<void> _deleteFiles(Set<String> ids) async {
     if (ids.isEmpty || _deleting || _deleteConfirming) return;
+    final _deleteNow = DateTime.now();
+    if (_deleteLastAt != null && _deleteNow.difference(_deleteLastAt!) < const Duration(seconds: 2)) return;
+    _deleteLastAt = _deleteNow;
     if (!ids.any((id) => _files.any((f) => f.id == id))) return;
     _deleteConfirming = true;
     if (mounted) setState(() {});
@@ -761,6 +765,7 @@ class _TianyiDrivePageState extends State<TianyiDrivePage>
     return AppCard(
       colors: appListCardColors(context),
       onPressed: () {
+        if (_deleting || _deleteConfirming) return;
         if (_selectMode) {
           _toggleSelect(file);
         } else if (file.isDir) {
@@ -817,6 +822,7 @@ class _TianyiDrivePageState extends State<TianyiDrivePage>
   }
 
   void _showFileActions(TianyiFile file) {
+    if (_deleting || _deleteConfirming) return;
     MiuixActionSheet.show<String>(
       context,
       title: file.name,

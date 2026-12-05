@@ -54,6 +54,7 @@ class _DrivePageState extends State<DrivePage>
   bool _downloading = false;
   bool _busy = false;
   bool _deleteConfirming = false;
+  DateTime? _deleteLastAt;
 
   /// Windows 窗口级拖放通道：把 explorer 拖入的文件/文件夹路径交给上传
   static const _dropChannel = MethodChannel('quarklite.com/drop');
@@ -398,6 +399,9 @@ class _DrivePageState extends State<DrivePage>
 
   Future<void> _deleteFiles(Set<String> fids) async {
     if (fids.isEmpty || _busy || _deleteConfirming) return;
+    final _deleteNow = DateTime.now();
+    if (_deleteLastAt != null && _deleteNow.difference(_deleteLastAt!) < const Duration(seconds: 2)) return;
+    _deleteLastAt = _deleteNow;
     _deleteConfirming = true;
     if (mounted) setState(() {});
     try {
@@ -661,7 +665,7 @@ class _DrivePageState extends State<DrivePage>
       appCompactTextButton(
         '删除',
         onPressed:
-            _busy || count == 0 ? null : () => _deleteFiles(_selected),
+            (_busy || _deleting || _deleteConfirming || count == 0) ? null : () => _deleteFiles(_selected),
         color: AppColors.red,
       ),
       appCompactTextButton(
@@ -739,6 +743,7 @@ class _DrivePageState extends State<DrivePage>
     return AppCard(
       colors: appListCardColors(context),
       onPressed: () {
+        if (_deleting || _deleteConfirming) return;
         if (_selectMode) {
           _toggleSelect(file);
         } else if (file.isDir) {
@@ -795,6 +800,7 @@ class _DrivePageState extends State<DrivePage>
   }
 
   void _showFileActions(QuarkFile file) {
+    if (_busy || _deleteConfirming) return;
     MiuixActionSheet.show<String>(
       context,
       title: file.fileName,

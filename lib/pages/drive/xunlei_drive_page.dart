@@ -58,6 +58,7 @@ class _XunleiDrivePageState extends State<XunleiDrivePage>
   bool _downloading = false;
   bool _deleting = false;
   bool _deleteConfirming = false;
+  DateTime? _deleteLastAt;
   bool _managing = false;
 
   XunleiClient get _client => XunleiState.I.client;
@@ -393,6 +394,9 @@ class _XunleiDrivePageState extends State<XunleiDrivePage>
   /// 把选中项移入回收站
   Future<void> _deleteFiles(Set<String> ids) async {
     if (ids.isEmpty || _deleting || _deleteConfirming) return;
+    final _deleteNow = DateTime.now();
+    if (_deleteLastAt != null && _deleteNow.difference(_deleteLastAt!) < const Duration(seconds: 2)) return;
+    _deleteLastAt = _deleteNow;
     if (!ids.any((id) => _files.any((f) => f.id == id))) return;
     _deleteConfirming = true;
     if (mounted) setState(() {});
@@ -737,6 +741,7 @@ class _XunleiDrivePageState extends State<XunleiDrivePage>
     return AppCard(
       colors: appListCardColors(context),
       onPressed: () {
+        if (_deleting || _deleteConfirming) return;
         if (_selectMode) {
           _toggleSelect(file);
         } else if (file.isDir) {
@@ -793,6 +798,7 @@ class _XunleiDrivePageState extends State<XunleiDrivePage>
   }
 
   void _showFileActions(XunleiFile file) {
+    if (_deleting || _deleteConfirming) return;
     MiuixActionSheet.show<String>(
       context,
       title: file.name,

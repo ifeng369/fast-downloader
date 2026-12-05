@@ -49,6 +49,7 @@ class _UcDrivePageState extends State<UcDrivePage>
   bool _downloading = false;
   bool _deleting = false;
   bool _deleteConfirming = false;
+  DateTime? _deleteLastAt;
   bool _managing = false;
 
   UcClient get _client => UcState.I.client;
@@ -750,6 +751,7 @@ class _UcDrivePageState extends State<UcDrivePage>
     return AppCard(
       colors: appListCardColors(context),
       onPressed: () {
+        if (_deleting || _deleteConfirming) return;
         if (_selectMode) {
           _toggleSelect(file);
         } else if (file.isDir) {
@@ -806,6 +808,7 @@ class _UcDrivePageState extends State<UcDrivePage>
   }
 
   void _showFileActions(UcFile file) {
+    if (_deleting || _deleteConfirming) return;
     MiuixActionSheet.show<String>(
       context,
       title: file.fileName,

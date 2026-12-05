@@ -47,6 +47,7 @@ class _C139DrivePageState extends State<C139DrivePage>
   bool _downloading = false;
   bool _deleting = false;
   bool _deleteConfirming = false;
+  DateTime? _deleteLastAt;
   bool _managing = false;
 
   C139Client get _client => C139State.I.client;
@@ -243,6 +244,9 @@ class _C139DrivePageState extends State<C139DrivePage>
 
   Future<void> _deleteFiles(Set<String> ids) async {
     if (ids.isEmpty || _deleting || _deleteConfirming) return;
+    final _deleteNow = DateTime.now();
+    if (_deleteLastAt != null && _deleteNow.difference(_deleteLastAt!) < const Duration(seconds: 2)) return;
+    _deleteLastAt = _deleteNow;
     if (!ids.any((id) => _files.any((f) => f.id == id))) return;
     _deleteConfirming = true;
     if (mounted) setState(() {});
@@ -749,6 +753,7 @@ class _C139DrivePageState extends State<C139DrivePage>
     return AppCard(
       colors: appListCardColors(context),
       onPressed: () {
+        if (_deleting || _deleteConfirming) return;
         if (_selectMode) {
           _toggleSelect(file);
         } else if (file.isDir) {
@@ -805,6 +810,7 @@ class _C139DrivePageState extends State<C139DrivePage>
   }
 
   void _showFileActions(C139File file) {
+    if (_deleting || _deleteConfirming) return;
     MiuixActionSheet.show<String>(
       context,
       title: file.name,

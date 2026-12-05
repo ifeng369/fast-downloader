@@ -114,8 +114,18 @@ class _MiuixLabelFieldState extends State<MiuixLabelField> {
       autofocus: widget.autofocus,
       onChanged: widget.onChanged,
       onSubmitted: widget.onSubmitted,
-      leadingIcon: widget.leadingIcon,
-      trailingIcon: widget.trailingIcon,
+      leadingIcon: widget.leadingIcon == null
+          ? null
+          : Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: widget.leadingIcon,
+            ),
+      trailingIcon: widget.trailingIcon == null
+          ? null
+          : Padding(
+              padding: const EdgeInsets.only(left: 8),
+              child: widget.trailingIcon,
+            ),
       textStyle: widget.textStyle,
       insideMargin: insideMargin,
     );

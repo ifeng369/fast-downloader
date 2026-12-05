@@ -49,6 +49,7 @@ class _Netdisk123DrivePageState extends State<Netdisk123DrivePage>
   bool _downloading = false;
   bool _deleting = false;
   bool _deleteConfirming = false;
+  DateTime? _deleteLastAt;
   bool _managing = false;
 
   Netdisk123Client get _client => Netdisk123State.I.client;
@@ -480,6 +481,9 @@ class _Netdisk123DrivePageState extends State<Netdisk123DrivePage>
   /// 把选中项移入回收站
   Future<void> _deleteFiles(Set<String> ids) async {
     if (ids.isEmpty || _deleting || _deleteConfirming) return;
+    final _deleteNow = DateTime.now();
+    if (_deleteLastAt != null && _deleteNow.difference(_deleteLastAt!) < const Duration(seconds: 2)) return;
+    _deleteLastAt = _deleteNow;
     _deleteConfirming = true;
     if (mounted) setState(() {});
     try {
@@ -837,6 +841,7 @@ class _Netdisk123DrivePageState extends State<Netdisk123DrivePage>
     return AppCard(
       colors: appListCardColors(context),
       onPressed: () {
+        if (_deleting || _deleteConfirming) return;
         if (_selectMode) {
           _toggleSelect(file);
         } else if (file.isDir) {
@@ -893,6 +898,7 @@ class _Netdisk123DrivePageState extends State<Netdisk123DrivePage>
   }
 
   void _showFileActions(Netdisk123File file) {
+    if (_deleting || _deleteConfirming) return;
     MiuixActionSheet.show<String>(
       context,
       title: file.name,
