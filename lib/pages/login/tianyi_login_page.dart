@@ -6,7 +6,6 @@ import 'package:flutter_miuix/miuix.dart';
 
 import '../../state/tianyi_state.dart';
 import '../../widgets/miuix_common.dart';
-import 'account_login_view.dart';
 import 'web_login_page.dart';
 
 /// 天翼云盘登录页：网页登录（默认）+ Cookie 登录。
@@ -42,7 +41,7 @@ class _TianyiLoginPageState extends State<TianyiLoginPage> {
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 8),
               child: MiuixTabRow(
-                tabs: const ['账号密码', '网页登录', 'Cookie 登录'],
+                tabs: const ['网页登录', 'Cookie 登录'],
                 selectedTabIndex: _tabIndex,
                 onTabSelected: (i) => setState(() => _tabIndex = i),
               ),
@@ -50,14 +49,9 @@ class _TianyiLoginPageState extends State<TianyiLoginPage> {
             Expanded(
               child: IndexedStack(
                 index: _tabIndex,
-                children: [
-                  AccountLoginView(
-                    provider: WebLoginProvider.tianyi,
-                    providerName: '天翼云盘',
-                    onSubmit: TianyiState.I.loginPassword,
-                  ),
-                  const _WebLoginEntry(),
-                  const _CookieLoginView(),
+                children: const [
+                  _WebLoginEntry(),
+                  _CookieLoginView(),
                 ],
               ),
             ),

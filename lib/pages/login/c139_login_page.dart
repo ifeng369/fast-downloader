@@ -6,7 +6,6 @@ import 'package:flutter_miuix/miuix.dart';
 
 import '../../state/c139_state.dart';
 import '../../widgets/miuix_common.dart';
-import 'account_login_view.dart';
 import 'web_login_page.dart';
 
 /// 移动云盘登录页：网页登录（默认）+ Cookie 登录。
@@ -42,7 +41,7 @@ class _C139LoginPageState extends State<C139LoginPage> {
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 8),
               child: MiuixTabRow(
-                tabs: const ['账号密码', '网页登录', 'Cookie 登录'],
+                tabs: const ['网页登录', 'Cookie 登录'],
                 selectedTabIndex: _tabIndex,
                 onTabSelected: (i) => setState(() => _tabIndex = i),
               ),
@@ -50,16 +49,9 @@ class _C139LoginPageState extends State<C139LoginPage> {
             Expanded(
               child: IndexedStack(
                 index: _tabIndex,
-                children: [
-                  AccountLoginView(
-                    provider: WebLoginProvider.c139,
-                    providerName: '移动云盘',
-                    onSubmit: C139State.I.loginPassword,
-                    hint: '使用移动云盘账号密码直接登录，无需打开网页。\n'
-                        '账号密码只保存在本机安全存储；若服务端要求短信验证，请改用网页登录。',
-                  ),
-                  const _WebLoginEntry(),
-                  const _CookieLoginView(),
+                children: const [
+                  _WebLoginEntry(),
+                  _CookieLoginView(),
                 ],
               ),
             ),

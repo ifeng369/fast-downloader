@@ -78,31 +78,6 @@ class C139State extends ChangeNotifier {
     }
   }
 
-  /// 通过账号密码直接登录。返回 null 表示成功。
-  Future<String?> loginPassword(String account, String password) async {
-    final acc = account.trim();
-    if (acc.isEmpty || password.isEmpty) return '请填写账号和密码';
-    _validating = true;
-    notifyListeners();
-    try {
-      final cookie = await client.signIn(acc, password);
-      final ok = await client.validate();
-      if (!ok) {
-        client.clear();
-        return '登录态无效或已过期，请重试';
-      }
-      await _write(_kCookie, cookie);
-      AppLogger.I.i('c139', '账号密码登录成功 ${client.accountLabel}');
-      return null;
-    } catch (e) {
-      client.clear();
-      return '登录失败: $e';
-    } finally {
-      _validating = false;
-      notifyListeners();
-    }
-  }
-
   Future<void> logout() async {
     client.clear();
     try {

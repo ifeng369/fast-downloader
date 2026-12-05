@@ -91,27 +91,6 @@ class TianyiState extends ChangeNotifier {
     }
   }
 
-  /// 账号密码直接登录，返回 null 表示成功。
-  Future<String?> loginPassword(String account, String password) async {
-    if (account.trim().isEmpty || password.isEmpty) return '请输入账号和密码';
-    _validating = true;
-    notifyListeners();
-    try {
-      final client = TianyiClient();
-      final cred = await client.signIn(account, password);
-      _client = client;
-      _nickname = cred.nickname;
-      await _write(_kCredential, jsonEncode(cred.toJson()));
-      AppLogger.I.i('tianyi', '账号密码登录成功 ${cred.nickname}');
-      return null;
-    } catch (e) {
-      return '登录失败: $e';
-    } finally {
-      _validating = false;
-      notifyListeners();
-    }
-  }
-
   Future<void> logout() async {
     _client = TianyiClient();
     _nickname = '';
