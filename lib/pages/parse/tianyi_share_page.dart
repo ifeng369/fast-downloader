@@ -6,11 +6,8 @@ import '../../state/tianyi_state.dart';
 import '../../state/app_state.dart';
 import '../../state/download_manager.dart';
 import '../../state/download_service.dart';
-import '../../theme/app_theme.dart';
 import '../../utils/format.dart';
-import '../../widgets/empty_view.dart';
 import '../../widgets/file_icon.dart';
-import '../../widgets/file_list_anim.dart';
 import '../../widgets/miuix_common.dart';
 
 /// 天翼云盘分享文件浏览页。
@@ -144,7 +141,7 @@ class _TianyiSharePageState extends State<TianyiSharePage> {
           await DownloadService.addDirectUrl(
             url: url,
             fileName: f.name,
-            cookie: TianyiState.I.client.cookie,
+            cookie: TianyiState.I.client.credential?.cookie ?? '',
             batchTotal: targets.length,
             maxConnections: app.tianyiConnections,
             referer: 'https://cloud.189.cn/',
@@ -223,35 +220,45 @@ class _TianyiSharePageState extends State<TianyiSharePage> {
         title: _selectMode
             ? '已选 ${_selected.length} 项'
             : (_shareName.isNotEmpty ? _shareName : '天翼云盘分享'),
-        navigationIcon: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            MiuixIconButton(
-              icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 20),
-              onPressed: () {
-                if (_stack.isNotEmpty) {
-                  _back();
-                } else {
-                  Navigator.of(context).pop();
-                }
-              },
-            ),
-          ],
+        navigationIcon: MiuixIconButton(
+          onPressed: () {
+            if (_stack.isNotEmpty) {
+              _back();
+            } else {
+              Navigator.of(context).pop();
+            }
+          },
+          child: MiuixIcon(
+            icon: Icons.arrow_back_ios_new_rounded,
+            tint: colors.onSurfaceContainer,
+            size: 20,
+          ),
         ),
         actions: _selectMode
             ? [
                 MiuixIconButton(
-                  icon: const Icon(Icons.checklist_rounded, size: 20),
                   onPressed: _selectAll,
+                  child: MiuixIcon(
+                    icon: Icons.checklist_rounded,
+                    tint: colors.onSurfaceContainer,
+                    size: 20,
+                  ),
                 ),
                 MiuixIconButton(
-                  icon: const Icon(Icons.close_rounded, size: 20),
                   onPressed: _exitSelectMode,
+                  child: MiuixIcon(
+                    icon: Icons.close_rounded,
+                    tint: colors.onSurfaceContainer,
+                    size: 20,
+                  ),
                 ),
               ]
             : null,
       ),
-      body: _buildBody(colors),
+      content: (padding) => Padding(
+        padding: padding,
+        child: _buildBody(colors),
+      ),
     );
   }
 

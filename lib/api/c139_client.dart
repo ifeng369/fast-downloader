@@ -282,7 +282,16 @@ class C139Client {
       PKCS7Padding(),
       CBCBlockCipher(AESEngine()),
     );
-    cipher.init(true, ParametersWithIV(KeyParameter(Uint8List.fromList(keyBytes)), Uint8List.fromList(iv)));
+    cipher.init(
+      true,
+      PaddedBlockCipherParameters<CipherParameters?, CipherParameters?>(
+        ParametersWithIV<KeyParameter>(
+          KeyParameter(Uint8List.fromList(keyBytes)),
+          Uint8List.fromList(iv),
+        ),
+        null,
+      ),
+    );
     final encrypted = cipher.process(Uint8List.fromList(plain));
     final out = Uint8List(iv.length + encrypted.length);
     out.setAll(0, iv);
@@ -300,7 +309,16 @@ class C139Client {
       PKCS7Padding(),
       CBCBlockCipher(AESEngine()),
     );
-    cipher.init(false, ParametersWithIV(KeyParameter(Uint8List.fromList(keyBytes)), Uint8List.fromList(iv)));
+    cipher.init(
+      false,
+      PaddedBlockCipherParameters<CipherParameters?, CipherParameters?>(
+        ParametersWithIV<KeyParameter>(
+          KeyParameter(Uint8List.fromList(keyBytes)),
+          Uint8List.fromList(iv),
+        ),
+        null,
+      ),
+    );
     final decrypted = cipher.process(Uint8List.fromList(cipherText));
     if (decrypted.length > 2 && decrypted[0] == 0x1f && decrypted[1] == 0x8b) {
       try {
