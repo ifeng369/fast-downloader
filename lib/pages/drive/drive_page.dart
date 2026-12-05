@@ -12,6 +12,7 @@ import '../../state/download_service.dart';
 import '../../state/upload_manager.dart';
 import '../../utils/upload_refresh_mixin.dart';
 import '../../theme/app_theme.dart';
+import '../../utils/app_logger.dart';
 import '../../utils/format.dart';
 import '../../utils/permission.dart';
 import '../../utils/upload_picker.dart';
