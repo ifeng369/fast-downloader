@@ -107,7 +107,7 @@ class _WebLoginPageState extends State<WebLoginPage> {
     WebLoginProvider.netdisk123 => 'https://user.123pan.cn/centerlogin',
     WebLoginProvider.c139 => 'https://yun.139.com/w/#/',
     WebLoginProvider.aliyun => 'https://www.alipan.com/sign/in',
-    WebLoginProvider.tianyi => 'https://cloud.189.cn/web/login.html',
+    WebLoginProvider.tianyi => 'https://cloud.189.cn/api/portal/loginUrl.action?pageId=1&redirectURL=cloud.189.cn%2Fmain.action',
     WebLoginProvider.weiyun => 'https://www.weiyun.com/',
   };
 
