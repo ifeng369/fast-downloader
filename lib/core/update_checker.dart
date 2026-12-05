@@ -48,7 +48,7 @@ class UpdateChecker {
   /// 本地直接运行时回退到下方默认值（需与 pubspec.yaml 的 version 保持一致）
   static const currentVersion = String.fromEnvironment(
     'APP_VERSION',
-    defaultValue: '1.3.56',
+    defaultValue: '1.3.57',
   );
 
   static const repo = 'ifeng369/fast-downloader';
@@ -185,6 +185,8 @@ class UpdateChecker {
   }
 
   static const _skippedVersionKey = 'update_skipped_version';
+  static const _deferredVersionKey = 'update_deferred_version';
+  static const _deferredUntilKey = 'update_deferred_until';
 
   /// 正在检查/弹窗中：防止连点导致重复请求与弹窗叠加
   static bool _inFlight = false;
@@ -209,7 +211,13 @@ class UpdateChecker {
         }
         return;
       }
-      if (!manual && await _isSkipped(update.version)) return;
+      // 已永久跳过，或在「稍后提醒」的延后期内：不再重复弹窗
+      if (await _isSkipped(update.version) || await _isDeferred(update.version)) {
+        if (manual) {
+          MiuixToast.show('已延后此版本更新提醒');
+        }
+        return;
+      }
       // 该版本的更新包已在下载/等待安装：不再重复弹窗
       if (AutoUpdater.isPendingVersion(update.version)) {
         if (manual) {
@@ -240,6 +248,9 @@ class UpdateChecker {
         hint: '当前版本 $currentVersion$notes',
       );
       switch (choice) {
+        case 'later':
+          await _saveDeferred(update.version);
+          return;
         case 'skip':
           await _saveSkipped(update.version);
           return;
@@ -300,6 +311,29 @@ class UpdateChecker {
       version: update.version,
       fileName: fileName,
     );
+  }
+
+  static Future<bool> _isDeferred(String version) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final v = prefs.getString(_deferredVersionKey);
+      final until = prefs.getInt(_deferredUntilKey) ?? 0;
+      if (v != version) return false;
+      return DateTime.now().millisecondsSinceEpoch < until;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static Future<void> _saveDeferred(String version) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_deferredVersionKey, version);
+      await prefs.setInt(
+        _deferredUntilKey,
+        DateTime.now().add(const Duration(hours: 24)).millisecondsSinceEpoch,
+      );
+    } catch (_) {}
   }
 
   static Future<bool> _isSkipped(String version) async {
