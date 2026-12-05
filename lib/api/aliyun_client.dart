@@ -861,6 +861,143 @@ class AliyunClient {
       return false;
     }
   }
+
+  // ---------------- 分享链接解析 ----------------
+
+  /// 从分享链接中提取 share_id 和密码。
+  static (String, String) parseShareUrl(String url) {
+    final u = Uri.tryParse(url.trim());
+    String shareId = '';
+    String pwd = '';
+    if (u != null) {
+      // 路径形如 /s/<share_id>
+      final segs = u.pathSegments;
+      for (var i = 0; i < segs.length - 1; i++) {
+        if (segs[i] == 's') {
+          shareId = segs[i + 1];
+          break;
+        }
+      }
+      if (shareId.isEmpty && segs.isNotEmpty) {
+        shareId = segs.last;
+      }
+      pwd = u.queryParameters['pwd'] ?? u.queryParameters['password'] ?? '';
+    }
+    if (shareId.isEmpty) {
+      // 兜底：正则提取
+      final m = RegExp(r'/s/([A-Za-z0-9]+)').firstMatch(url);
+      if (m != null) shareId = m.group(1) ?? '';
+    }
+    return (shareId, pwd);
+  }
+
+  final Dio _shareDio = Dio(BaseOptions(
+    connectTimeout: const Duration(seconds: 20),
+    receiveTimeout: const Duration(seconds: 60),
+  ));
+
+  /// 匿名获取分享信息（含 drive_id、分享名等）。
+  Future<Map<String, dynamic>> getShareByAnonymous(String shareId) async {
+    final resp = await _shareDio.post<dynamic>(
+      'https://api.aliyundrive.com/adrive/v3/share_link/get_share_by_anonymous',
+      data: jsonEncode({'share_id': shareId}),
+      options: Options(headers: {'Content-Type': 'application/json'}),
+    );
+    if (resp.statusCode != 200) {
+      throw AliyunException('获取分享信息失败: HTTP ${resp.statusCode}');
+    }
+    final data = resp.data;
+    if (data is String) {
+      final decoded = jsonDecode(data);
+      if (decoded is Map) return decoded.cast<String, dynamic>();
+    }
+    if (data is Map) return data.cast<String, dynamic>();
+    return {};
+  }
+
+  /// 获取分享 token（需要密码时传入）。
+  Future<String> getShareToken(String shareId, String sharePwd) async {
+    final resp = await _shareDio.post<dynamic>(
+      'https://api.aliyundrive.com/v2/share_link/get_share_token',
+      data: jsonEncode({'share_id': shareId, 'share_pwd': sharePwd}),
+      options: Options(headers: {'Content-Type': 'application/json'}),
+    );
+    if (resp.statusCode != 200) {
+      throw AliyunException('获取分享 token 失败: HTTP ${resp.statusCode}');
+    }
+    final data = resp.data is String ? jsonDecode(resp.data) : resp.data;
+    if (data is Map) {
+      return (data['share_token'] ?? '').toString();
+    }
+    return '';
+  }
+
+  /// 列出分享目录内容。
+  Future<List<AliyunFile>> listShare(
+    String shareId,
+    String shareToken, {
+    String parentId = 'root',
+  }) async {
+    final resp = await _shareDio.post<dynamic>(
+      'https://api.aliyundrive.com/adrive/v2/file/list_by_share',
+      data: jsonEncode({
+        'limit': 100,
+        'order_by': 'updated_at',
+        'order_direction': 'DESC',
+        'parent_file_id': parentId,
+        'share_id': shareId,
+      }),
+      options: Options(headers: {
+        'Content-Type': 'application/json',
+        'x-share-token': shareToken,
+      }),
+    );
+    if (resp.statusCode != 200) {
+      throw AliyunException('列出分享文件失败: HTTP ${resp.statusCode}');
+    }
+    final data = resp.data is String ? jsonDecode(resp.data) : resp.data;
+    final files = <AliyunFile>[];
+    if (data is Map) {
+      final list = data['files'] ?? data['items'] ?? [];
+      if (list is List) {
+        for (final e in list) {
+          if (e is Map) files.add(AliyunFile.fromJson(e.cast<String, dynamic>()));
+        }
+      }
+    }
+    return files;
+  }
+
+  /// 获取分享文件下载链接。
+  Future<String> getShareDownloadUrl(
+    String shareId,
+    String shareToken,
+    String driveId,
+    String fileId,
+  ) async {
+    final resp = await _shareDio.post<dynamic>(
+      'https://api.alipan.com/v2/file/get_share_link_download_url',
+      data: jsonEncode({
+        'drive_id': driveId,
+        'file_id': fileId,
+        'expire_sec': 14400,
+        'share_id': shareId,
+      }),
+      options: Options(headers: {
+        'Content-Type': 'application/json',
+        'x-share-token': shareToken,
+      }),
+    );
+    if (resp.statusCode != 200) {
+      throw AliyunException('获取分享下载链接失败: HTTP ${resp.statusCode}');
+    }
+    final data = resp.data is String ? jsonDecode(resp.data) : resp.data;
+    if (data is Map) {
+      final url = data['download_url'] ?? data['url'] ?? data['cdn_url'];
+      if (url is String && url.isNotEmpty) return url;
+    }
+    throw AliyunException('未获取到分享下载链接');
+  }
 }
 
 class _EcPoint {
