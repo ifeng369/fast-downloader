@@ -50,13 +50,14 @@ class _TianyiLoginPageState extends State<TianyiLoginPage> {
             Expanded(
               child: IndexedStack(
                 index: _tabIndex,
-                children: const [
+                children: [
                   AccountLoginView(
                     provider: WebLoginProvider.tianyi,
                     providerName: '天翼云盘',
+                    onSubmit: TianyiState.I.loginPassword,
                   ),
-                  _WebLoginEntry(),
-                  _CookieLoginView(),
+                  const _WebLoginEntry(),
+                  const _CookieLoginView(),
                 ],
               ),
             ),

@@ -5,6 +5,7 @@ import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 import 'package:dio/dio.dart';
+import 'package:pointycastle/export.dart';
 
 import '../utils/app_logger.dart';
 
@@ -104,6 +105,242 @@ class C139Client {
 
   void clear() {
     _cookie = '';
+  }
+
+  // ---------------- 账号密码登录 ----------------
+
+  static final Uint8List _loginKey1 =
+      Uint8List.fromList(utf8.encode('scB5IPbIS1QSsulsNrS0lg=='));
+  static final Uint8List _loginKey2 =
+      Uint8List.fromList(utf8.encode('qPqDw7263XgFgL3u8'));
+
+  /// 使用移动云盘账号密码直接登录，成功后写入 Cookie 登录态。
+  ///
+  /// 流程：邮箱登录拿 sid -> 用 sid 换 dycpwd -> thirdlogin 换 authToken。
+  /// 服务端若要求短信/图形验证，会抛出提示改用网页登录。
+  Future<String> signIn(String account, String password) async {
+    final acc = account.trim();
+    if (acc.isEmpty || password.isEmpty) {
+      throw C139Exception('请填写账号和密码');
+    }
+    final dio = Dio(BaseOptions(
+      connectTimeout: const Duration(seconds: 20),
+      receiveTimeout: const Duration(seconds: 30),
+      followRedirects: false,
+      validateStatus: (c) => c != null && c < 500,
+    ));
+    final jar = <String, String>{};
+    try {
+      // 1. 邮箱登录，拿到 sid / RMKEY
+      final pwdHash =
+          sha1.convert(utf8.encode('fetion.com.cn:$password')).toString();
+      final loginResp = await dio.post<String>(
+        'https://mail.10086.cn/Login/Login.ashx',
+        data: <String, String>{
+          'UserName': acc,
+          'passOld': '',
+          'auto': 'on',
+          'Password': pwdHash,
+          'webIndexPagePwdLogin': '1',
+          'pwdType': '1',
+          'clientId': '1003',
+          'authType': '2',
+        },
+        options: Options(
+          contentType: Headers.formUrlEncodedContentType,
+          responseType: ResponseType.plain,
+          headers: <String, String>{
+            'User-Agent': pcUa,
+            'Origin': 'https://mail.10086.cn',
+            'Referer': 'https://mail.10086.cn/default.html',
+          },
+        ),
+      );
+      _absorbCookies(jar, loginResp);
+      final loc = loginResp.headers.value('location') ?? '';
+      var sid = Uri.tryParse(loc)?.queryParameters['sid'] ?? '';
+      if (sid.isEmpty) sid = jar['Os_SSo_Sid'] ?? jar['sid'] ?? '';
+      if (sid.isEmpty) {
+        final body = loginResp.data ?? '';
+        if (body.contains('PML401010062') ||
+            body.contains('MW0016') ||
+            body.contains('S025') ||
+            body.contains('S035')) {
+          throw C139Exception('登录需要短信验证，请改用网页登录');
+        }
+        throw C139Exception('登录失败，请检查账号密码');
+      }
+      final rmkey = jar['RMKEY'] ?? '';
+
+      // 2. 用 sid 换取 dycpwd
+      final artResp = await dio.post<String>(
+        'https://smsrebuild1.mail.10086.cn/setting/s'
+        '?func=umc:getArtifact&sid=${Uri.encodeQueryComponent(sid)}'
+        '&cguid=${DateTime.now().millisecondsSinceEpoch}',
+        options: Options(
+          responseType: ResponseType.plain,
+          headers: <String, String>{
+            'Cookie': 'RMKEY=$rmkey',
+            'Content-Type': 'text/xml; charset=utf-8',
+            'User-Agent': 'okhttp/4.12.0',
+          },
+        ),
+      );
+      final artJson = _tryJson(artResp.data ?? '');
+      final artVar = artJson?['var'];
+      final dycpwd =
+          (artVar is Map ? artVar['artifact'] : null)?.toString() ?? '';
+      if (dycpwd.isEmpty) {
+        throw C139Exception('获取登录凭据失败，请改用网页登录');
+      }
+
+      // 3. thirdlogin 换取 authToken
+      final secinfo = sha1
+          .convert(utf8.encode('fetion.com.cn:$dycpwd'))
+          .toString()
+          .toUpperCase();
+      final body = <String, dynamic>{
+        'clientkey_decrypt': 'l3TryM&Q+X7@dzwk)qP',
+        'clienttype': '886',
+        'cpid': '507',
+        'dycpwd': dycpwd,
+        'extInfo': <String, String>{'ifOpenAccount': '0'},
+        'loginMode': '0',
+        'msisdn': acc,
+        'pintype': '13',
+        'secinfo': secinfo,
+        'version': '20250901',
+      };
+      final payload = _aesCbcEncrypt(jsonEncode(body), _loginKey1);
+      final tlResp = await dio.post<String>(
+        'https://user-njs.yun.139.com/user/thirdlogin',
+        data: payload,
+        options: Options(
+          responseType: ResponseType.plain,
+          headers: <String, String>{
+            'Content-Type': 'application/json',
+            'User-Agent': 'okhttp/4.12.0',
+            'hcy-cool-flag': '1',
+            'x-huawei-channelSrc': '10246600',
+            'x-sdk-channelSrc': '',
+            'x-MM-Source': '0',
+          },
+        ),
+      );
+      final raw = (tlResp.data ?? '').trim();
+      if (raw.isEmpty) throw C139Exception('登录失败，请改用网页登录');
+      final obj1 = _tryJson(_aesCbcDecrypt(raw, _loginKey1));
+      final inner = obj1?['data']?.toString() ?? '';
+      if (inner.isEmpty) {
+        final msg = obj1?['message'] ?? obj1?['msg'] ?? '登录失败';
+        throw C139Exception(msg.toString());
+      }
+      final obj2 = _tryJson(_aesEcbDecryptHex(inner, _loginKey2));
+      final authToken = obj2?['authToken']?.toString() ?? '';
+      final realAccount = obj2?['account']?.toString() ?? acc;
+      if (authToken.isEmpty) {
+        throw C139Exception('登录失败，请改用网页登录');
+      }
+      final basic = base64Encode(utf8.encode('pc:$realAccount:$authToken'));
+      _cookie = 'authorization=Basic $basic; '
+          'ORCHES-I-ACCOUNT-SIMPLIFY=$realAccount;';
+      return _cookie;
+    } on C139Exception {
+      rethrow;
+    } on DioException catch (e) {
+      throw C139Exception('登录失败：${e.message ?? e.type.name}');
+    }
+  }
+
+  static Map<String, dynamic>? _tryJson(String raw) {
+    final s = raw.trim();
+    if (s.isEmpty) return null;
+    try {
+      final v = jsonDecode(s);
+      return v is Map<String, dynamic> ? v : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static void _absorbCookies(Map<String, String> jar, Response<dynamic> resp) {
+    final list = resp.headers.map['set-cookie'];
+    if (list == null) return;
+    for (final raw in list) {
+      final first = raw.split(';').first.trim();
+      final eq = first.indexOf('=');
+      if (eq <= 0) continue;
+      final k = first.substring(0, eq).trim();
+      final v = first.substring(eq + 1).trim();
+      if (k.isEmpty || v.isEmpty) continue;
+      jar[k] = v;
+    }
+  }
+
+  static Uint8List _pkcs7Pad(Uint8List data) {
+    final pad = 16 - data.length % 16;
+    final out = Uint8List(data.length + pad)..setRange(0, data.length, data);
+    for (var i = data.length; i < out.length; i++) {
+      out[i] = pad;
+    }
+    return out;
+  }
+
+  static Uint8List _pkcs7Unpad(Uint8List data) {
+    if (data.isEmpty) return data;
+    final pad = data.last;
+    if (pad < 1 || pad > 16 || pad > data.length) return data;
+    return Uint8List.sublistView(data, 0, data.length - pad);
+  }
+
+  static String _aesCbcEncrypt(String plain, Uint8List key) {
+    final iv = Uint8List(16);
+    final rnd = Random.secure();
+    for (var i = 0; i < 16; i++) {
+      iv[i] = rnd.nextInt(256);
+    }
+    final padded = _pkcs7Pad(Uint8List.fromList(utf8.encode(plain)));
+    final cipher = CBCBlockCipher(AESEngine())
+      ..init(true, ParametersWithIV<KeyParameter>(KeyParameter(key), iv));
+    final out = Uint8List(padded.length);
+    for (var off = 0; off < padded.length; off += 16) {
+      cipher.processBlock(padded, off, out, off);
+    }
+    final combined = Uint8List(iv.length + out.length)
+      ..setRange(0, iv.length, iv)
+      ..setRange(iv.length, iv.length + out.length, out);
+    return base64Encode(combined);
+  }
+
+  static String _aesCbcDecrypt(String b64, Uint8List key) {
+    final data = base64Decode(b64.trim());
+    if (data.length <= 16) throw C139Exception('登录响应异常');
+    final iv = Uint8List.sublistView(data, 0, 16);
+    final body = Uint8List.sublistView(data, 16);
+    final cipher = CBCBlockCipher(AESEngine())
+      ..init(false, ParametersWithIV<KeyParameter>(KeyParameter(key), iv));
+    final out = Uint8List(body.length);
+    for (var off = 0; off < body.length; off += 16) {
+      cipher.processBlock(body, off, out, off);
+    }
+    return utf8.decode(_pkcs7Unpad(out), allowMalformed: true);
+  }
+
+  static String _aesEcbDecryptHex(String hex, Uint8List key) {
+    final clean = hex.replaceAll(RegExp(r'\s+'), '');
+    if (clean.isEmpty || clean.length.isOdd) {
+      throw C139Exception('登录响应异常');
+    }
+    final data = Uint8List(clean.length ~/ 2);
+    for (var i = 0; i < data.length; i++) {
+      data[i] = int.parse(clean.substring(i * 2, i * 2 + 2), radix: 16);
+    }
+    final cipher = ECBBlockCipher(AESEngine())..init(false, KeyParameter(key));
+    final out = Uint8List(data.length);
+    for (var off = 0; off < data.length; off += 16) {
+      cipher.processBlock(data, off, out, off);
+    }
+    return utf8.decode(_pkcs7Unpad(out), allowMalformed: true);
   }
 
   // ---------------- Cookie / 签名 ----------------

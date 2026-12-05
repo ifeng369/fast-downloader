@@ -50,13 +50,16 @@ class _C139LoginPageState extends State<C139LoginPage> {
             Expanded(
               child: IndexedStack(
                 index: _tabIndex,
-                children: const [
+                children: [
                   AccountLoginView(
                     provider: WebLoginProvider.c139,
                     providerName: '移动云盘',
+                    onSubmit: C139State.I.loginPassword,
+                    hint: '使用移动云盘账号密码直接登录，无需打开网页。\n'
+                        '账号密码只保存在本机安全存储；若服务端要求短信验证，请改用网页登录。',
                   ),
-                  _WebLoginEntry(),
-                  _CookieLoginView(),
+                  const _WebLoginEntry(),
+                  const _CookieLoginView(),
                 ],
               ),
             ),

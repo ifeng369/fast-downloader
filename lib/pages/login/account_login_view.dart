@@ -1,6 +1,3 @@
-import 'dart:io';
-
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_miuix/miuix.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -9,20 +6,22 @@ import '../../widgets/miuix_common.dart';
 import '../../widgets/miuix_label_field.dart';
 import 'web_login_page.dart';
 
-/// 账号密码登录：保存账号密码，打开官方网页登录页并自动填充。
+/// 账号密码登录：直接调用网盘登录接口，不需要打开网页。
 ///
-/// 天翼 / 移动 / 阿里云盘都没有稳定可用的「纯接口密码登录」：
-/// 官方登录页会做人机验证（验证码 / 滑块），所以这里复用应用内网页登录，
-/// 由 JS 自动填好账号密码，用户只需完成验证码并点登录。
+/// 账号密码保存在本机安全存储，下次自动带出。
 class AccountLoginView extends StatefulWidget {
   const AccountLoginView({
     super.key,
     required this.provider,
     required this.providerName,
+    required this.onSubmit,
+    this.hint,
   });
 
   final WebLoginProvider provider;
   final String providerName;
+  final Future<String?> Function(String account, String password) onSubmit;
+  final String? hint;
 
   @override
   State<AccountLoginView> createState() => _AccountLoginViewState();
@@ -93,34 +92,21 @@ class _AccountLoginViewState extends State<AccountLoginView> {
       setState(() => _error = '请填写账号和密码');
       return;
     }
-    if (!kIsWeb && !Platform.isAndroid && !Platform.isWindows) {
-      setState(() => _error = '当前平台不支持网页登录，请改用其他登录方式');
-      return;
-    }
     setState(() {
       _submitting = true;
       _error = null;
     });
     await _save();
     try {
-      final ok = await Navigator.of(context).push<bool>(
-        MaterialPageRoute(
-          builder: (_) => WebLoginPage(
-            provider: widget.provider,
-            account: account,
-            password: password,
-            autoSubmit: true,
-          ),
-        ),
-      );
+      final err = await widget.onSubmit(account, password);
       if (!mounted) return;
-      if (ok == true) {
+      if (err == null) {
         Navigator.of(context).pop(true);
         return;
       }
-      setState(() => _error = '未完成登录，可在网页中完成验证码后点击「完成登录」');
+      setState(() => _error = err);
     } catch (e) {
-      if (mounted) setState(() => _error = '打开登录页失败：$e');
+      if (mounted) setState(() => _error = '登录失败：$e');
     } finally {
       if (mounted) setState(() => _submitting = false);
     }
@@ -135,9 +121,9 @@ class _AccountLoginViewState extends State<AccountLoginView> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           MiuixText(
-            '使用${widget.providerName}账号密码登录。\n'
-            '应用会自动打开官方登录页并填好账号密码；'
-            '如出现验证码/滑块，请完成验证后登录。',
+            widget.hint ??
+                '使用${widget.providerName}账号密码直接登录，无需打开网页。\n'
+                    '账号密码只保存在本机安全存储。',
             color: colors.onSurfaceSecondary,
             fontSize: 12,
           ),

@@ -6,10 +6,12 @@ import 'package:flutter_miuix/miuix.dart';
 
 import '../../state/aliyun_state.dart';
 import '../../widgets/miuix_common.dart';
-import 'account_login_view.dart';
 import 'web_login_page.dart';
 
 /// 阿里云盘登录页：网页登录（默认）+ 凭据登录。
+///
+/// 阿里云盘官方没有账号密码直连接口，必须经过扫码/短信/网页授权，
+/// 因此这里不提供账号密码直连，只保留网页登录与凭据登录。
 class AliyunLoginPage extends StatefulWidget {
   const AliyunLoginPage({super.key});
 
@@ -18,7 +20,7 @@ class AliyunLoginPage extends StatefulWidget {
 }
 
 class _AliyunLoginPageState extends State<AliyunLoginPage> {
-  /// 默认选中“账号密码”。
+  /// 默认选中“网页登录”。
   int _tabIndex = 0;
 
   @override
@@ -42,7 +44,7 @@ class _AliyunLoginPageState extends State<AliyunLoginPage> {
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 8),
               child: MiuixTabRow(
-                tabs: const ['账号密码', '网页登录', '凭据登录'],
+                tabs: const ['网页登录', '凭据登录'],
                 selectedTabIndex: _tabIndex,
                 onTabSelected: (i) => setState(() => _tabIndex = i),
               ),
@@ -51,10 +53,6 @@ class _AliyunLoginPageState extends State<AliyunLoginPage> {
               child: IndexedStack(
                 index: _tabIndex,
                 children: const [
-                  AccountLoginView(
-                    provider: WebLoginProvider.aliyun,
-                    providerName: '阿里云盘',
-                  ),
                   _WebLoginEntry(),
                   _TokenLoginView(),
                 ],

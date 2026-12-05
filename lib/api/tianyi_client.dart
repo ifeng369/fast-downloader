@@ -2,9 +2,11 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
+import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 import 'package:dio/dio.dart';
+import 'package:pointycastle/export.dart';
 
 class TianyiException implements Exception {
   TianyiException(this.message, {this.code});
@@ -196,6 +198,205 @@ class TianyiClient {
     _credential = merged;
     await listFiles(rootId);
     return merged;
+  }
+
+  /// 账号密码直接登录（天翼统一登录 open.e.189.cn）。
+  ///
+  /// 返回的 Cookie 已包含登录态，可直接用于后续云盘接口。
+  Future<TianyiCredential> signIn(String account, String password) async {
+    final acc = account.trim();
+    if (acc.isEmpty || password.isEmpty) {
+      throw TianyiException('请输入账号和密码');
+    }
+    final dio = Dio(BaseOptions(
+      connectTimeout: const Duration(seconds: 15),
+      receiveTimeout: const Duration(seconds: 30),
+      sendTimeout: const Duration(seconds: 30),
+      followRedirects: false,
+      validateStatus: (c) => c != null && c < 500,
+    ));
+    final jar = <String, String>{};
+
+    // 1. 打开登录页，拿到 lt / reqId
+    const loginUrl =
+        'https://cloud.189.cn/api/portal/loginUrl.action?pageId=1&redirectURL=cloud.189.cn%2Fmain.action';
+    final pageResp = await _followGet(dio, loginUrl, jar);
+    final qp = pageResp.realUri.queryParameters;
+    final lt = qp['lt'] ?? '';
+    final reqId = qp['reqId'] ?? '';
+    if (lt.isEmpty || reqId.isEmpty) {
+      throw TianyiException('天翼登录页解析失败，请改用网页登录');
+    }
+
+    // 2. 登录参数
+    final confResp = await _loginPost(
+      dio,
+      'https://open.e.189.cn/api/logbox/oauth2/appConf.do',
+      jar,
+      'version=2.0&appKey=cloud',
+      extraHeaders: {'lt': lt, 'reqId': reqId},
+    );
+    final confObj = _tryJson(confResp.data ?? '');
+    final confData =
+        (confObj?['data'] as Map?)?.cast<String, dynamic>() ?? const <String, dynamic>{};
+    if (confData.isEmpty) {
+      throw TianyiException('天翼登录配置获取失败，请改用网页登录');
+    }
+
+    // 3. 加密公钥
+    final encResp = await _loginPost(
+      dio,
+      'https://open.e.189.cn/api/logbox/config/encryptConf.do',
+      jar,
+      'appId=cloud',
+    );
+    final encObj = _tryJson(encResp.data ?? '');
+    final encData =
+        (encObj?['data'] as Map?)?.cast<String, dynamic>() ?? const <String, dynamic>{};
+    final pubKey = (encData['pubKey'] ?? '').toString();
+    final pre = (encData['pre'] ?? '').toString();
+    if (pubKey.isEmpty) {
+      throw TianyiException('天翼登录公钥获取失败，请改用网页登录');
+    }
+
+    final form = <String, String>{
+      'version': 'v2.0',
+      'apToken': '',
+      'appKey': (confData['appKey'] ?? 'cloud').toString(),
+      'pageKey': (confData['pageKey'] ?? 'normal').toString(),
+      'accountType': (confData['accountType'] ?? '01').toString(),
+      'userName': _rsaEncrypt(acc, pubKey, pre),
+      'epd': _rsaEncrypt(password, pubKey, pre),
+      'captchaType': '',
+      'validateCode': '',
+      'smsValidateCode': '',
+      'captchaToken': '',
+      'returnUrl': (confData['returnUrl'] ?? '').toString(),
+      'mailSuffix': (confData['mailSuffix'] ?? '@189.cn').toString(),
+      'dynamicCheck': '',
+      'clientType': (confData['clientType'] ?? 1).toString(),
+      'cb_SaveName': '3',
+      'isOauth2': (confData['isOauth2'] ?? true).toString(),
+      'state': (confData['state'] ?? '').toString(),
+      'paramId': (confData['paramId'] ?? '').toString(),
+    };
+
+    // 4. 提交登录
+    final submitResp = await _loginPost(
+      dio,
+      'https://open.e.189.cn/api/logbox/oauth2/loginSubmit.do',
+      jar,
+      Uri(queryParameters: form).query,
+      extraHeaders: {'lt': lt, 'reqId': reqId},
+    );
+    final submitObj = _tryJson(submitResp.data ?? '');
+    if (submitObj == null) {
+      throw TianyiException('天翼登录响应异常，请改用网页登录');
+    }
+    final result = submitObj['result'];
+    final ok = result == 0 || result == '0';
+    if (!ok) {
+      final msg = (submitObj['msg'] ?? submitObj['message'] ?? '登录失败').toString();
+      throw TianyiException(msg, code: '$result');
+    }
+
+    // 5. 跟随 toUrl 建立会话
+    final toUrl = (submitObj['toUrl'] ?? '').toString();
+    if (toUrl.isNotEmpty) {
+      final resolved = Uri.parse('https://cloud.189.cn/').resolve(toUrl).toString();
+      await _followGet(dio, resolved, jar);
+    }
+
+    final cookie = jar.entries.map((e) => '${e.key}=${e.value}').join('; ');
+    if (cookie.isEmpty) {
+      throw TianyiException('天翼登录未获取到 Cookie，请改用网页登录');
+    }
+    _credential = TianyiCredential(cookie: cookie);
+    final nick = await getUserInfo();
+    final merged = TianyiCredential(cookie: cookie, nickname: nick);
+    _credential = merged;
+    await listFiles(rootId);
+    return merged;
+  }
+
+  static String _rsaEncrypt(String input, String pubKeyBase64, String pre) {
+    final asn1 = ASN1Parser(base64Decode(pubKeyBase64));
+    final seq = asn1.nextObject() as ASN1Sequence;
+    final modulus = (seq.elements[0] as ASN1Integer).integer!;
+    final exponent = (seq.elements[1] as ASN1Integer).integer!;
+    final engine = PKCS1Encoding(RSAEngine())
+      ..init(true, PublicKeyParameter<RSAPublicKey>(RSAPublicKey(modulus, exponent)));
+    final encrypted = engine.process(Uint8List.fromList(utf8.encode(input)));
+    return '$pre${base64Encode(encrypted)}';
+  }
+
+  Map<String, String> _loginHeaders(Map<String, String> jar) => {
+        'User-Agent': desktopUa,
+        'Accept': 'application/json, text/plain, */*',
+        if (jar.isNotEmpty)
+          'Cookie': jar.entries.map((e) => '${e.key}=${e.value}').join('; '),
+      };
+
+  static void _absorbCookies(Map<String, String> jar, Response resp) {
+    final raw = resp.headers.map['set-cookie'];
+    if (raw == null) return;
+    for (final line in raw) {
+      for (final part in line.split(RegExp(r',(?=\s*[A-Za-z0-9_\-]+=)'))) {
+        final first = part.split(';').first.trim();
+        final eq = first.indexOf('=');
+        if (eq <= 0) continue;
+        jar[first.substring(0, eq).trim()] = first.substring(eq + 1).trim();
+      }
+    }
+  }
+
+  Future<Response<String>> _followGet(
+    Dio dio,
+    String url,
+    Map<String, String> jar,
+  ) async {
+    var current = url;
+    for (var i = 0; i < 12; i++) {
+      final resp = await dio.get<String>(
+        current,
+        options: Options(
+          headers: _loginHeaders(jar),
+          responseType: ResponseType.plain,
+        ),
+      );
+      _absorbCookies(jar, resp);
+      final code = resp.statusCode ?? 0;
+      final loc = resp.headers.value('location');
+      if (code >= 300 && code < 400 && loc != null && loc.isNotEmpty) {
+        current = Uri.parse(current).resolve(loc).toString();
+        continue;
+      }
+      return resp;
+    }
+    throw TianyiException('天翼登录跳转次数过多，请改用网页登录');
+  }
+
+  Future<Response<String>> _loginPost(
+    Dio dio,
+    String url,
+    Map<String, String> jar,
+    String body, {
+    Map<String, String>? extraHeaders,
+  }) async {
+    final resp = await dio.post<String>(
+      url,
+      data: body,
+      options: Options(
+        headers: {
+          ..._loginHeaders(jar),
+          'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8',
+          ...?extraHeaders,
+        },
+        responseType: ResponseType.plain,
+      ),
+    );
+    _absorbCookies(jar, resp);
+    return resp;
   }
 
   Future<String> getUserInfo() async {
