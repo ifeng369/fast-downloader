@@ -834,6 +834,18 @@ class AliyunClient {
     return url;
   }
 
+  /// 轻量保活：请求一次用户信息，401 时自动用 refresh_token 续期并持久化。
+  Future<bool> keepAlive() async {
+    if (!hasLogin) return false;
+    try {
+      await _post('/v2/user/get', const {});
+      return true;
+    } catch (e) {
+      AppLogger.I.w('aliyun', '保活失败: $e');
+      return false;
+    }
+  }
+
   Future<bool> validate() async {
     if (!hasLogin) return false;
     try {

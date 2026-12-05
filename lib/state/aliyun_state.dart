@@ -22,6 +22,7 @@ class AliyunState extends ChangeNotifier {
 
   bool _ready = false;
   bool _validating = false;
+  Timer? _keepAlive;
   final Completer<void> _initCompleter = Completer<void>();
 
   AliyunState._() {
@@ -55,6 +56,18 @@ class AliyunState extends ChangeNotifier {
     }
     if (!_initCompleter.isCompleted) _initCompleter.complete();
     notifyListeners();
+    _startKeepAlive();
+  }
+
+  /// 定期刷新 access_token，避免 refresh_token 长期不用而过期。
+  void _startKeepAlive() {
+    _keepAlive?.cancel();
+    if (!client.hasLogin) return;
+    _keepAlive = Timer.periodic(const Duration(minutes: 30), (_) {
+      if (client.hasLogin) {
+        unawaited(client.keepAlive());
+      }
+    });
   }
 
   /// 通过网页 token JSON 登录。返回 null 表示成功。
@@ -66,6 +79,7 @@ class AliyunState extends ChangeNotifier {
       final err = await client.login(raw);
       if (err != null) return err;
       await _write(_kCredential, jsonEncode(client.credential.toJson()));
+      _startKeepAlive();
       AppLogger.I.i('aliyun', '登录成功 ${client.accountLabel}');
       return null;
     } catch (e) {
@@ -77,6 +91,8 @@ class AliyunState extends ChangeNotifier {
   }
 
   Future<void> logout() async {
+    _keepAlive?.cancel();
+    _keepAlive = null;
     client.clear();
     try {
       await _secure.delete(key: _kCredential);
