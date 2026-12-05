@@ -48,7 +48,7 @@ class UpdateChecker {
   /// 本地直接运行时回退到下方默认值（需与 pubspec.yaml 的 version 保持一致）
   static const currentVersion = String.fromEnvironment(
     'APP_VERSION',
-    defaultValue: '1.3.16',
+    defaultValue: '1.3.50',
   );
 
   static const repo = 'ifeng369/fast-downloader';
@@ -242,11 +242,13 @@ class UpdateChecker {
       switch (choice) {
         case 'skip':
           await _saveSkipped(update.version);
+          return;
         case 'open':
           await launchUrl(
             update.releaseUrl,
             mode: LaunchMode.externalApplication,
           );
+          return;
         case 'direct':
         case 'proxy':
           final target = update.asset;
@@ -274,6 +276,7 @@ class UpdateChecker {
           }
           if (err == null) await _markPending(update, fileName);
           MiuixToast.show(err == null ? '已加入下载任务：$fileName' : err);
+          return;
       }
     } finally {
       _inFlight = false;

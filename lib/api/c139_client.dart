@@ -253,6 +253,15 @@ class C139Client {
     );
     final raw = resp.data;
     Map<String, dynamic> map;
+    if (raw == null || (raw is String && raw.trim().isEmpty)) {
+      // 204 No Content 等空响应视为成功
+      if (resp.statusCode != null &&
+          resp.statusCode! >= 200 &&
+          resp.statusCode! < 300) {
+        return <String, dynamic>{};
+      }
+      throw C139Exception('接口返回异常（HTTP ${resp.statusCode}）');
+    }
     if (raw is Map) {
       map = raw.cast<String, dynamic>();
     } else {
@@ -260,6 +269,11 @@ class C139Client {
         final decoded = jsonDecode(raw.toString());
         map = decoded is Map ? decoded.cast<String, dynamic>() : {};
       } catch (_) {
+        if (resp.statusCode != null &&
+            resp.statusCode! >= 200 &&
+            resp.statusCode! < 300) {
+          return <String, dynamic>{};
+        }
         throw C139Exception('接口返回异常（HTTP ${resp.statusCode}）');
       }
     }

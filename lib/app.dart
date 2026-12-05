@@ -58,7 +58,18 @@ class _QuarkLiteAppState extends State<QuarkLiteApp>
       unawaited(_consumeSharedText());
       // 从「安装未知应用」授权页返回后，继续安装更新包
       unawaited(AutoUpdater.retryPendingInstall());
+      // 后台返回后恢复下载引擎与轮询，避免任务中断/页面重置
+      unawaited(_resumeDownloads());
     }
+  }
+
+  Future<void> _resumeDownloads() async {
+    try {
+      await GopeedEngine.ensureStarted();
+    } catch (_) {}
+    try {
+      DownloadManager.I.startPolling();
+    } catch (_) {}
   }
 
   /// 取走原生侧暂存的分享文本并交给解析页

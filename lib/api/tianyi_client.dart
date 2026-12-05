@@ -164,6 +164,10 @@ class TianyiClient {
       if (resp.statusCode != null && resp.statusCode! >= 400) {
         throw TianyiException('天翼云盘接口异常（HTTP ${resp.statusCode}）', code: '${resp.statusCode}');
       }
+      // 204 No Content / 空响应视为成功
+      if (raw.trim().isEmpty && (resp.statusCode == null || resp.statusCode! < 400)) {
+        return {'res_code': 0};
+      }
       // some APIs return plain text "success"
       if (raw.trim().toLowerCase() == 'success') return {'res_code': 0};
       throw TianyiException('天翼云盘返回异常（HTTP ${resp.statusCode}）');
@@ -576,6 +580,8 @@ class TianyiClient {
       if ((resp.statusCode ?? 500) >= 400) {
         throw TianyiException('天翼云盘上传接口异常（HTTP ${resp.statusCode}）');
       }
+      // 空响应视为成功
+      if (raw.trim().isEmpty) return {'code': 'SUCCESS', 'res_code': 0};
       throw TianyiException('天翼云盘上传返回异常（HTTP ${resp.statusCode}）');
     }
     final code = (obj['code'] ?? obj['res_code'] ?? '').toString();

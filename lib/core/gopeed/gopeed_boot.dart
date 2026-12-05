@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../utils/app_logger.dart';
 import 'download_client.dart';
@@ -109,7 +110,27 @@ class GopeedEngine {
 
   // ---------------- Android：原生 Libgopeed（MethodChannel） ----------------
 
+  static const _androidPortKey = 'gopeed_android_port';
+
   static Future<void> _startAndroid() async {
+    final prefs = await SharedPreferences.getInstance();
+
+    // 优先复用后台存活的引擎，避免打断下载
+    final savedPort = prefs.getInt(_androidPortKey);
+    if (savedPort != null && savedPort > 0) {
+      final reused = GopeedClient('http://127.0.0.1:$savedPort');
+      try {
+        await reused.list();
+        _client = reused;
+        _started = true;
+        lastError = null;
+        AppLogger.I.i('engine', 'Android 复用后台引擎 port=$savedPort');
+        return;
+      } catch (_) {
+        await prefs.remove(_androidPortKey);
+      }
+    }
+
     final docs = await getApplicationDocumentsDirectory();
     final storageDir = '${docs.path}/gopeed';
     final cfg = {
@@ -137,6 +158,8 @@ class GopeedEngine {
         }
         _client = GopeedClient('http://127.0.0.1:$port');
         _started = true;
+        await prefs.setInt(_androidPortKey, port);
+        AppLogger.I.i('engine', 'Android 引擎启动 port=$port');
         return;
       } catch (e) {
         lastError_ = e.toString();
@@ -153,6 +176,7 @@ class GopeedEngine {
     }
     _client = null;
     _started = false;
+    await prefs.remove(_androidPortKey);
     lastError = '下载引擎启动失败: $lastError_';
     throw Exception(lastError!);
   }
@@ -388,6 +412,10 @@ class GopeedEngine {
       } catch (_) {
         // 忽略停止失败
       }
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.remove(_androidPortKey);
+      } catch (_) {}
     } else if (!kIsWeb && Platform.isIOS) {
       final iosClient = _client;
       if (iosClient is IosBackgroundDownloadClient) {

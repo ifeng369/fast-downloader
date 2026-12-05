@@ -8,18 +8,6 @@ on:
   # 写在 main 上才对所有后续构建可见，tag 触发则每次都是冷启动。
   push:
     branches: [main]
-  # 手动重跑（重发某个版本的产物用，不会自动触发）
-  workflow_dispatch:
-    inputs:
-      all_abis:
-        description: '构建全部 ABI（armv7 / x86_64 / 通用包）；默认只出 arm64'
-        type: boolean
-        default: false
-      publish:
-        description: '构建完成后发布 Release（手动跑一般只需产物，可关掉）'
-        type: boolean
-        default: false
-
 concurrency:
   group: build-${{ github.ref }}
   cancel-in-progress: true

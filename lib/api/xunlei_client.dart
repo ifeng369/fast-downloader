@@ -263,6 +263,9 @@ class XunleiClient {
   }
 
   Map<String, dynamic> _parse(Response<dynamic> resp) {
+    if (resp.statusCode != null && resp.statusCode! >= 400) {
+      throw XunleiException(resp.statusCode!, 'HTTP ${resp.statusCode}', rawError: '');
+    }
     final body = resp.data;
     final map = body is Map
         ? body.cast<String, dynamic>()

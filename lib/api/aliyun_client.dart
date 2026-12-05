@@ -550,7 +550,10 @@ class AliyunClient {
       await _ensureDeviceSession(force: true);
       return _post(path, body, cancelToken: cancelToken, retry: false);
     }
-    if (resp.statusCode != 200 || code.isNotEmpty) {
+    if (resp.statusCode == null ||
+        resp.statusCode! < 200 ||
+        resp.statusCode! >= 300 ||
+        code.isNotEmpty) {
       throw AliyunException(
           (map['message'] ?? '请求失败（HTTP ${resp.statusCode}）').toString(),
           code: code);
