@@ -66,3 +66,6 @@ third_party/
 /ios/Flutter/ephemeral/
 /ios/Flutter/Generated.xcconfig
 /ios/Flutter/flutter_export_environment.sh
+
+# 本地图标预览/临时素材
+.preview/
