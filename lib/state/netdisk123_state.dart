@@ -51,6 +51,7 @@ class Netdisk123State extends ChangeNotifier {
   // 记住的登录账号密码（退出登录不清除，仅用于表单回填）
   static const _kSavedAccount = 'netdisk123_saved_account';
   static const _kSavedPassword = 'netdisk123_saved_password';
+  static const _kAutoLogin = 'netdisk123_auto_login';
 
   static Netdisk123State? _instance;
   static Netdisk123State get I => _instance ??= Netdisk123State._();
@@ -184,6 +185,21 @@ class Netdisk123State extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// 取可用于静默登录的账号密码：优先当前活跃账号，其次「记住的账号密码」。
+  /// 活跃账号存在时，不会误用另一个账号保存的密码。
+  (String, String) _autoCreds() {
+    final a = active;
+    if (a != null && a.username.isNotEmpty) {
+      if (a.password.isNotEmpty) return (a.username, a.password);
+      final sa = savedAccount ?? '';
+      if (sa.isNotEmpty && _normalizeId(sa) == a.id) {
+        return (a.username, savedPassword ?? '');
+      }
+      return (a.username, '');
+    }
+    return (savedAccount ?? '', savedPassword ?? '');
+  }
+
   /// 登录态失效时，用记住的账号密码静默重登；已登录直接返回 true。
   Future<bool> tryAutoLogin() {
     if (client.hasLogin) return Future.value(true);
@@ -204,13 +220,8 @@ class Netdisk123State extends ChangeNotifier {
       await _initCompleter.future;
     }
     if (client.hasLogin) return true;
-    final a = active;
-    final acc = (a != null && a.username.isNotEmpty)
-        ? a.username
-        : (savedAccount ?? '');
-    final pwd = (a != null && a.password.isNotEmpty)
-        ? a.password
-        : (savedPassword ?? '');
+    if ((await _read(_kAutoLogin)) == '0') return false;
+    final (acc, pwd) = _autoCreds();
     if (acc.isEmpty || pwd.isEmpty) return false;
     final err = await login(acc, pwd);
     AppLogger.I.i('netdisk123', '静默自动登录 ${err == null ? '成功' : '失败: $err'}');
@@ -224,12 +235,7 @@ class Netdisk123State extends ChangeNotifier {
     final ok = await client.validate();
     if (ok) return true;
     final a = active;
-    final acc = (a != null && a.username.isNotEmpty)
-        ? a.username
-        : (savedAccount ?? '');
-    final pwd = (a != null && a.password.isNotEmpty)
-        ? a.password
-        : (savedPassword ?? '');
+    final (acc, pwd) = _autoCreds();
     if (acc.isEmpty || pwd.isEmpty) return false;
     AppLogger.I.w('netdisk123', '会话失效，尝试密码重登');
     final err = await client.signIn(acc, pwd);
@@ -277,6 +283,7 @@ class Netdisk123State extends ChangeNotifier {
     savedPassword = password;
     await _writeSecure(_kSavedAccount, savedAccount!);
     await _writeSecure(_kSavedPassword, savedPassword!);
+    await _write(_kAutoLogin, '1');
     AppLogger.I.i('netdisk123', '登录成功 account=$account 账号数=${accounts.length}');
     await refreshQuota();
     notifyListeners();
@@ -321,6 +328,7 @@ class Netdisk123State extends ChangeNotifier {
       _activeId = id;
     }
     await _persistAccounts();
+    await _write(_kAutoLogin, '1');
     AppLogger.I.i('netdisk123', '扫码登录成功 active=$_activeId');
     await refreshQuota();
     notifyListeners();
@@ -405,6 +413,7 @@ class Netdisk123State extends ChangeNotifier {
       return;
     }
     await removeAccount(a.id);
+    if (accounts.isEmpty) await _write(_kAutoLogin, '0');
     await WebCookies.clear();
   }
 
@@ -440,6 +449,7 @@ class Netdisk123State extends ChangeNotifier {
       } catch (_) {}
     }
     await WebCookies.clear();
+    await _write(_kAutoLogin, '0');
     AppLogger.I.i('netdisk123', '已退出全部登录');
     notifyListeners();
   }
