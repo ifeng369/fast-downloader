@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_miuix/miuix.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import 'package:webview_flutter_windows/webview_flutter_windows.dart';
 
@@ -270,8 +271,13 @@ class _WebLoginPageState extends State<WebLoginPage> {
               return NavigationDecision.navigate;
             }
             // QQ/微信快捷登录会跳 wtloginmqq://、mqqapi://、weixin:// 等自定义 scheme，
-            // WebView 打不开（ERR_UNKNOWN_URL_SCHEME），这里拦截并提示改用其它方式。
-            _setStatus('已拦截 App 快捷登录，请改用账号密码或扫码登录');
+            // WebView 本身打不开（ERR_UNKNOWN_URL_SCHEME），这里捕获后转交系统 App。
+            if (_externalSchemes.contains(scheme)) {
+              _forwardExternal(request.url);
+              return NavigationDecision.prevent;
+            }
+            // 其它未知 scheme 直接拦截，避免 WebView 报错。
+            _setStatus('已拦截未知链接：$scheme://');
             return NavigationDecision.prevent;
           },
           onWebResourceError: (e) {
@@ -314,6 +320,12 @@ class _WebLoginPageState extends State<WebLoginPage> {
       // 页面跳转后 WebView2 会重置缩放，这里跟随 url 变化重新应用
       controller.url.listen((url) {
         _currentUrl = url;
+        // Windows WebView2 同样打不开自定义 scheme，这里一并转交系统 App。
+        final scheme = (Uri.tryParse(url)?.scheme ?? '').toLowerCase();
+        if (_externalSchemes.contains(scheme)) {
+          _forwardExternal(url);
+          return;
+        }
         Future<void>.delayed(const Duration(milliseconds: 300), _applyZoom);
         Future<void>.delayed(const Duration(milliseconds: 600), _maybeAutofill);
       });
@@ -340,6 +352,36 @@ class _WebLoginPageState extends State<WebLoginPage> {
         );
       }
     } catch (_) {}
+  }
+
+  /// 允许转交给系统 App 的自定义 scheme（QQ / 微信 / 支付宝快捷登录）。
+  static const Set<String> _externalSchemes = <String>{
+    'wtloginmqq',
+    'mqqapi',
+    'mqqapiv2',
+    'mqqwpa',
+    'mqq',
+    'qqconnect',
+    'weixin',
+    'weixinbridge',
+    'wxpay',
+    'alipays',
+    'alipay',
+  };
+
+  /// 把 WebView 无法处理的自定义 scheme 转交系统，由 QQ / 微信等 App 接管。
+  Future<void> _forwardExternal(String url) async {
+    try {
+      final ok = await launchUrl(
+        Uri.parse(url),
+        mode: LaunchMode.externalApplication,
+      );
+      _setStatus(ok
+          ? '已转交给外部 App，完成授权后请返回本页继续'
+          : '未找到可处理该登录方式的应用，请改用账号密码或扫码登录');
+    } catch (_) {
+      _setStatus('未找到可处理该登录方式的应用，请改用账号密码或扫码登录');
+    }
   }
 
   void _changeZoom(double delta) {
