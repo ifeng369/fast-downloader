@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_miuix/miuix.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart';
@@ -19,6 +20,7 @@ import '../../state/aliyun_state.dart';
 import '../../state/c139_state.dart';
 import '../../state/tianyi_state.dart';
 import '../../state/weiyun_state.dart';
+import '../../widgets/miuix_common.dart';
 
 enum WebLoginProvider { quark, uc, netdisk123, c139, aliyun, tianyi, weiyun }
 
@@ -272,8 +274,9 @@ class _WebLoginPageState extends State<WebLoginPage> {
             }
             // QQ/微信快捷登录会跳 wtloginmqq://、mqqapi://、weixin:// 等自定义 scheme，
             // WebView 本身打不开（ERR_UNKNOWN_URL_SCHEME），这里捕获后转交系统 App。
+            // 微云例外：外部授权完成后回调会落到浏览器，本页拿不到登录态，直接拦截并引导网页内登录。
             if (_externalSchemes.contains(scheme)) {
-              _forwardExternal(request.url);
+              _handleExternalScheme(request.url);
               return NavigationDecision.prevent;
             }
             // 其它未知 scheme 直接拦截，避免 WebView 报错。
@@ -323,7 +326,7 @@ class _WebLoginPageState extends State<WebLoginPage> {
         // Windows WebView2 同样打不开自定义 scheme，这里一并转交系统 App。
         final scheme = (Uri.tryParse(url)?.scheme ?? '').toLowerCase();
         if (_externalSchemes.contains(scheme)) {
-          _forwardExternal(url);
+          _handleExternalScheme(url);
           return;
         }
         Future<void>.delayed(const Duration(milliseconds: 300), _applyZoom);
@@ -368,6 +371,61 @@ class _WebLoginPageState extends State<WebLoginPage> {
     'alipays',
     'alipay',
   };
+
+  /// 最近一次被拦截的 QQ 登录链接（诊断探针用）
+  String _lastQqUrl = '';
+
+  /// 诊断探针通道：用 startActivityForResult 唤起 QQ，验证 QQ 是否会把
+  /// 登录结果回传给调用方（回传则说明可继续做「QQ token → 微云登录态」）。
+  static const MethodChannel _qqChannel =
+      MethodChannel('quarklite.com/qqlogin');
+
+  /// 外部 App 快捷登录统一入口。
+  ///
+  /// 微云例外：QQ/微信授权完成后系统会用默认浏览器打开回调页，
+  /// WebView 和 App 都拿不到登录态（Cookie 在浏览器里），所以这里不转交，
+  /// 直接提示用户改用页面内的手机号验证码 / 账号密码登录。
+  void _handleExternalScheme(String url) {
+    if (_isWeiyun) {
+      _lastQqUrl = url;
+      _setStatus('QQ/微信快捷登录会跳到浏览器并丢失登录态，已拦截：请改用手机号验证码或账号密码登录');
+      MiuixToast.show('请使用手机号验证码或账号密码登录');
+      return;
+    }
+    _forwardExternal(url);
+  }
+
+  /// 诊断用：长按「完成登录」触发。仅在 Android 上有效。
+  Future<void> _probeQqLogin() async {
+    if (_lastQqUrl.isEmpty) {
+      _setStatus('请先在页面中点击 QQ 登录图标，再长按「完成登录」进行诊断');
+      return;
+    }
+    if (kIsWeb || !Platform.isAndroid) {
+      _setStatus('诊断探针仅在 Android 端可用');
+      return;
+    }
+    _setStatus('正在唤起 QQ 并等待回传结果…');
+    try {
+      final res = await _qqChannel.invokeMapMethod<String, dynamic>(
+        'startLogin',
+        <String, dynamic>{'url': _lastQqUrl},
+      );
+      if (res == null || res.isEmpty) {
+        _setStatus('QQ 未回传任何数据');
+        return;
+      }
+      final keys =
+          res.keys.where((k) => k != 'resultCode').take(6).join(', ');
+      final hasToken =
+          res.containsKey('access_token') || res.containsKey('openid');
+      _setStatus(hasToken
+          ? 'QQ 回传成功（$keys），可继续接入微云登录态换取'
+          : 'QQ 回传结果码 ${res['resultCode']}，未包含 token');
+    } catch (e) {
+      _setStatus('QQ 诊断失败：$e');
+    }
+  }
 
   /// 把 WebView 无法处理的自定义 scheme 转交系统，由 QQ / 微信等 App 接管。
   Future<void> _forwardExternal(String url) async {
@@ -812,14 +870,17 @@ class _WebLoginPageState extends State<WebLoginPage> {
                         ),
                       )
                     else
-                      MiuixTextButton(
-                        '完成登录',
-                        onPressed: () => _submit(),
-                        colors: MiuixButtonColors(
-                          color: colors.primary,
-                          disabledColor: colors.primary,
-                          contentColor: Colors.white,
-                          disabledContentColor: Colors.white,
+                      GestureDetector(
+                        onLongPress: _isWeiyun ? _probeQqLogin : null,
+                        child: MiuixTextButton(
+                          '完成登录',
+                          onPressed: () => _submit(),
+                          colors: MiuixButtonColors(
+                            color: colors.primary,
+                            disabledColor: colors.primary,
+                            contentColor: Colors.white,
+                            disabledContentColor: Colors.white,
+                          ),
                         ),
                       ),
                   ],
