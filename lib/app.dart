@@ -192,8 +192,8 @@ class _QuarkLiteAppState extends State<QuarkLiteApp>
                 canPop: false,
                 onPopInvokedWithResult: (didPop, result) {
                   if (didPop) return;
-                  // 左侧导航栏模式下，先退出内容区里压栈的页面（如网盘），再最小化
-                  final contentNav = contentNavigatorKey.currentState;
+                  // 先退出当前页签内容区里压栈的页面（如网盘），再最小化
+                  final contentNav = activeContentNavigatorKey.currentState;
                   if (contentNav != null && contentNav.canPop()) {
                     contentNav.pop();
                     return;
@@ -233,9 +233,10 @@ class SnackbarRegistry {
   static MiuixSnackbarHostState globalHost = MiuixSnackbarHostState();
 }
 
-/// 左侧导航栏常驻时的「内容区导航器」：
-/// 进入网盘、登录页等页面时压在这个导航器里，左侧导航栏不会被新路由盖住。
-final GlobalKey<NavigatorState> contentNavigatorKey = GlobalKey<NavigatorState>();
+/// 内容区中「当前页签」的嵌套导航器：
+/// 每个页签各自保留一条路由栈，进入网盘/文件夹后再切到其他页签，
+/// 切回来仍停留在原来的路径（左侧导航栏也始终可见）。
+GlobalKey<NavigatorState> activeContentNavigatorKey = GlobalKey<NavigatorState>();
 
 /// 路由切换时关掉顶部提示，保证提示只停留在触发操作的那个页面。
 class _ToastRouteObserver extends NavigatorObserver {
@@ -317,9 +318,10 @@ class RootPage extends StatefulWidget {
 class _RootPageState extends State<RootPage> {
   int _index = 0;
 
-  /// 与 [_index] 同步：内容区嵌套导航的根页面靠它刷新当前 Tab，
-  /// 避免 root 重建后嵌套路由持有旧闭包导致切 Tab 不刷新。
-  final ValueNotifier<int> _tabIndex = ValueNotifier<int>(0);
+  /// 每个页签独立的嵌套导航器：切换页签时各自保留路由栈，
+  /// 从网盘进入文件夹再切到「下载」，切回「网盘」仍停留在原目录。
+  final List<GlobalKey<NavigatorState>> _tabNavKeys =
+      List<GlobalKey<NavigatorState>>.generate(4, (_) => GlobalKey<NavigatorState>());
   final _ToastRouteObserver _contentObserver = _ToastRouteObserver();
 
   static const _pages = [
@@ -332,27 +334,29 @@ class _RootPageState extends State<RootPage> {
   @override
   void initState() {
     super.initState();
+    activeContentNavigatorKey = _tabNavKeys[0];
     ShareInbox.tabRequest.addListener(_onTabRequest);
   }
 
   @override
   void dispose() {
     ShareInbox.tabRequest.removeListener(_onTabRequest);
-    _tabIndex.dispose();
     super.dispose();
   }
 
-  /// 切页签：先退回内容区根页面，避免网盘等子页面一直压在最上层。
+  /// 切页签：只切换显示层，保留各页签自己的路由栈；
+  /// 再次点击当前页签才回到该页签的根页面。
   void _selectTab(int i) {
     MiuixToast.dismiss();
-    final nav = contentNavigatorKey.currentState;
-    if (nav != null && nav.canPop()) {
-      nav.popUntil((route) => route.isFirst);
+    if (i == _index) {
+      final nav = _tabNavKeys[i].currentState;
+      if (nav != null && nav.canPop()) {
+        nav.popUntil((route) => route.isFirst);
+      }
+      return;
     }
-    if (i != _index) {
-      setState(() => _index = i);
-      _tabIndex.value = i;
-    }
+    setState(() => _index = i);
+    activeContentNavigatorKey = _tabNavKeys[i];
   }
 
   /// 外部（分享接收）请求切换页签
@@ -361,7 +365,7 @@ class _RootPageState extends State<RootPage> {
     if (i != _index && mounted) {
       MiuixToast.dismiss();
       setState(() => _index = i);
-      _tabIndex.value = i;
+      activeContentNavigatorKey = _tabNavKeys[i];
     }
   }
 
@@ -393,7 +397,7 @@ class _RootPageState extends State<RootPage> {
         ];
 
         // IndexedStack 保留所有页签状态，切换 Tab 不会重置页面（等价 SaveableStateHolder）
-        Widget content = IndexedStack(index: _index, children: _pages);
+        final content = IndexedStack(index: _index, children: _pages);
 
         if (useRail) {
           return Material(
@@ -425,7 +429,7 @@ class _RootPageState extends State<RootPage> {
                       ],
                     ),
                     VerticalDivider(width: 1, color: outlineVariant),
-                    Expanded(child: _buildContentNavigator()),
+                    Expanded(child: _buildTabStack()),
                   ],
                 ),
                 if (defaultTargetPlatform == TargetPlatform.windows)
@@ -475,19 +479,22 @@ class _RootPageState extends State<RootPage> {
   );
   }
 
-  /// 左侧导航栏模式下，页面栈放在内容区内部，导航栏始终可见。
-  Widget _buildContentNavigator() {
-    return Navigator(
-      key: contentNavigatorKey,
-      observers: [_contentObserver],
-      onGenerateRoute: (settings) => MaterialPageRoute<void>(
-        settings: settings,
-        builder: (_) => ValueListenableBuilder<int>(
-          valueListenable: _tabIndex,
-          builder: (_, index, __) =>
-              IndexedStack(index: index, children: _pages),
-        ),
-      ),
+  /// 内容区：四个页签各自一个 Navigator，所有 push（网盘、登录页、分享页）
+  /// 都落在当前页签的栈里，切换页签只换 IndexedStack 的下标，不销毁路由。
+  Widget _buildTabStack() {
+    return IndexedStack(
+      index: _index,
+      children: [
+        for (var i = 0; i < _pages.length; i++)
+          Navigator(
+            key: _tabNavKeys[i],
+            observers: [_contentObserver],
+            onGenerateRoute: (settings) => MaterialPageRoute<void>(
+              settings: settings,
+              builder: (_) => _pages[i],
+            ),
+          ),
+      ],
     );
   }
 
