@@ -11,6 +11,7 @@ import '../../state/app_state.dart';
 import '../../state/upload_manager.dart';
 import '../../utils/app_logger.dart';
 import '../../widgets/miuix_common.dart';
+import '../../widgets/netdisk_logo.dart';
 import '../../widgets/page_title_sliver.dart';
 import '../uploads/uploads_page.dart';
 
@@ -55,7 +56,8 @@ class MePage extends StatelessWidget {
     BuildContext context, {
     required String title,
     required String summary,
-    required IconData icon,
+    IconData? icon,
+    Widget? leading,
     VoidCallback? onClick,
     bool enabled = true,
   }) {
@@ -65,7 +67,9 @@ class MePage extends StatelessWidget {
       enabled: enabled,
       onTap: onClick,
       child: MiuixBasicComponent(
-        startAction: MiuixIcon(icon: icon, size: 22, tint: colors.primary),
+        startAction: leading ??
+            MiuixIcon(icon: icon ?? Icons.settings_rounded,
+                size: 22, tint: colors.primary),
         endActions: <Widget>[
           Icon(Icons.chevron_right_rounded,
               size: 20, color: colors.onSurfaceVariantActions),
@@ -91,7 +95,8 @@ class MePage extends StatelessWidget {
     Widget arrowPref({
       required String title,
       required String summary,
-      required IconData icon,
+      IconData? icon,
+      Widget? leading,
       VoidCallback? onClick,
       bool enabled = true,
     }) =>
@@ -100,6 +105,7 @@ class MePage extends StatelessWidget {
           title: title,
           summary: summary,
           icon: icon,
+          leading: leading,
           onClick: onClick,
           enabled: enabled,
         );
@@ -148,49 +154,57 @@ class MePage extends StatelessWidget {
             arrowPref(
                 title: '夸克下载线程',
                 summary: '单任务最大 ${app.connections} 线程',
-                icon: Icons.speed_rounded,
+                leading: const NetdiskLogo(
+                    provider: NetdiskProvider.quark, size: 24, radius: 7),
                 onClick: () => _editConnections(context, app)),
             const MiuixHorizontalDivider(),
             arrowPref(
                 title: '迅雷下载线程',
                 summary: '单任务最大 ${app.xunleiConnections} 线程',
-                icon: Icons.bolt_rounded,
+                leading: const NetdiskLogo(
+                    provider: NetdiskProvider.xunlei, size: 24, radius: 7),
                 onClick: () => _editXunleiConnections(context, app)),
             const MiuixHorizontalDivider(),
                         arrowPref(
                 title: '123网盘线程',
                 summary: '默认每文件 ${app.netdisk123Connections} 线程',
-                icon: Icons.cloud_upload_rounded,
+                leading: const NetdiskLogo(
+                    provider: NetdiskProvider.netdisk123, size: 24, radius: 7),
                 onClick: () => _editNetdisk123Connections(context, app)),
             const MiuixHorizontalDivider(),
             arrowPref(
                 title: '移动云盘线程',
                 summary: '默认每文件 ${app.c139Connections} 线程',
-                icon: Icons.sim_card_download_rounded,
+                leading: const NetdiskLogo(
+                    provider: NetdiskProvider.c139, size: 24, radius: 7),
                 onClick: () => _editC139Connections(context, app)),
             const MiuixHorizontalDivider(),
             arrowPref(
                 title: '阿里云盘线程',
                 summary: '默认每文件 ${app.aliyunConnections} 线程',
-                icon: Icons.cloud_queue_rounded,
+                leading: const NetdiskLogo(
+                    provider: NetdiskProvider.aliyun, size: 24, radius: 7),
                 onClick: () => _editAliyunConnections(context, app)),
             const MiuixHorizontalDivider(),
             arrowPref(
                 title: '天翼云盘线程',
                 summary: '默认每文件 ${app.tianyiConnections} 线程',
-                icon: Icons.cloud_circle_outlined,
+                leading: const NetdiskLogo(
+                    provider: NetdiskProvider.tianyi, size: 24, radius: 7),
                 onClick: () => _editTianyiConnections(context, app)),
             const MiuixHorizontalDivider(),
             arrowPref(
                 title: 'UC 网盘线程',
                 summary: '默认每文件 ${app.ucConnections} 线程',
-                icon: Icons.cloud_done_rounded,
+                leading: const NetdiskLogo(
+                    provider: NetdiskProvider.uc, size: 24, radius: 7),
                 onClick: () => _editUcConnections(context, app)),
             const MiuixHorizontalDivider(),
             arrowPref(
                 title: '腾讯微云线程',
                 summary: '默认每文件 ${app.weiyunConnections} 线程',
-                icon: Icons.cloud_rounded,
+                leading: const NetdiskLogo(
+                    provider: NetdiskProvider.weiyun, size: 24, radius: 7),
                 onClick: () => _editWeiyunConnections(context, app)),
           ],
           const MiuixHorizontalDivider(),

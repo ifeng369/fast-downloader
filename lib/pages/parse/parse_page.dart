@@ -18,6 +18,7 @@ import '../../state/uc_state.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/link_utils.dart';
 import '../../widgets/miuix_common.dart';
+import '../../widgets/netdisk_logo.dart';
 import '../../widgets/page_title_sliver.dart';
 import 'aliyun_share_page.dart';
 import 'c139_share_page.dart';
@@ -117,8 +118,18 @@ class _ParsePageState extends State<ParsePage> {
     if (v.startsWith('http')) return ShareType.quark;
     return ShareType.unknown;
   }
-  String _typeLabel(ShareType t) { switch(t){ case ShareType.quark: return '夸克分享'; case ShareType.uc: return 'UC 分享'; case ShareType.netdisk123: return '123 网盘'; case ShareType.xunlei: return '迅雷分享'; case ShareType.aliyun: return '阿里云盘'; case ShareType.tianyi: return '天翼云盘'; case ShareType.c139: return '移动云盘'; case ShareType.weiyun: return '腾讯微云'; case ShareType.magnet: return '磁力/BT'; case ShareType.direct: return '直链下载'; case ShareType.unknown: return '自动识别'; } }
-  IconData _typeIcon(ShareType t) { switch(t){ case ShareType.quark: return Icons.cloud_rounded; case ShareType.uc: return Icons.cloud_done_rounded; case ShareType.netdisk123: return Icons.cloud_upload_rounded; case ShareType.xunlei: return Icons.bolt_rounded; case ShareType.aliyun: return Icons.cloud_rounded; case ShareType.tianyi: return Icons.cloud_rounded; case ShareType.c139: return Icons.cloud_rounded; case ShareType.weiyun: return Icons.cloud_rounded; case ShareType.magnet: return Icons.wifi_tethering_rounded; case ShareType.direct: return Icons.link_rounded; case ShareType.unknown: return Icons.search_rounded; } }
+  /// 分享类型对应的网盘图标（磁力/直链等没有品牌图标时返回 null）。
+  NetdiskProvider? _typeProvider(ShareType t) => switch (t) {
+        ShareType.quark => NetdiskProvider.quark,
+        ShareType.uc => NetdiskProvider.uc,
+        ShareType.netdisk123 => NetdiskProvider.netdisk123,
+        ShareType.xunlei => NetdiskProvider.xunlei,
+        ShareType.aliyun => NetdiskProvider.aliyun,
+        ShareType.tianyi => NetdiskProvider.tianyi,
+        ShareType.c139 => NetdiskProvider.c139,
+        ShareType.weiyun => NetdiskProvider.weiyun,
+        _ => null,
+      };
   Future<void> _loadHistory() async {
     final prefs = await SharedPreferences.getInstance();
     final raw = prefs.getString('parse_history');
@@ -638,6 +649,7 @@ class _ParsePageState extends State<ParsePage> {
     final url = item['url'] ?? '';
     final pwd = item['pwd'] ?? '';
     final colors = MiuixTheme.of(context).colors;
+    final provider = _typeProvider(_detectType(url));
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
       child: AppCard(
@@ -651,16 +663,19 @@ class _ParsePageState extends State<ParsePage> {
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
           child: Row(
             children: [
-              Container(
-                width: 36,
-                height: 36,
-                decoration: BoxDecoration(
-                  color: AppColors.accentDeep,
-                  borderRadius: BorderRadius.circular(10),
+              if (provider != null)
+                NetdiskLogo(provider: provider, size: 36, radius: 10)
+              else
+                Container(
+                  width: 36,
+                  height: 36,
+                  decoration: BoxDecoration(
+                    color: AppColors.accentDeep,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: MiuixIcon(icon: Icons.link_rounded,
+                      tint: colors.primary, size: 18),
                 ),
-                child: MiuixIcon(icon: Icons.link_rounded,
-                    tint: colors.primary, size: 18),
-              ),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
