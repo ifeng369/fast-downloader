@@ -267,6 +267,9 @@ class WeiyunClient {
     }
     dynamic body = resp.data;
     if (body is String) {
+      // 上传接口在参数不完整时会返回 200 + 空 body，按成功处理，
+      // 真正的失败会体现在 rsp_header.retcode 里。
+      if (body.trim().isEmpty) return <String, dynamic>{};
       try {
         body = jsonDecode(body);
       } catch (_) {
@@ -314,6 +317,12 @@ class WeiyunClient {
     for (final key in keys) {
       final inner = msgMap[key];
       if (inner is Map) return inner.cast<String, dynamic>();
+    }
+    // 有的接口把命名 body 放在唯一字段里（如 weiyun.UploadPieceMsgRsp_body），
+    // 没在 extraKeys 里列全时直接取出该字段。
+    if (msgMap.length == 1) {
+      final only = msgMap.values.first;
+      if (only is Map) return only.cast<String, dynamic>();
     }
     return msgMap;
   }
@@ -886,6 +895,7 @@ class WeiyunClient {
       final raf = await file.open();
       try {
         var current = Map<String, dynamic>.from(channel);
+        var currentEx = ex;
         while (true) {
           if (cancelToken?.isCancelled == true) return;
           var offset = toInt(current['offset']);
@@ -897,7 +907,7 @@ class WeiyunClient {
           if (bytes.isEmpty) break;
           final next = await _uploadPieceWithRetry(
             uploadKey: uploadKey,
-            ex: ex,
+            ex: currentEx,
             channelId: toInt(current['id']),
             offset: offset,
             len: bytes.length,
@@ -906,6 +916,8 @@ class WeiyunClient {
           );
           sent += bytes.length;
           onProgress?.call(sent, total);
+          final nextEx = (next['ex'] ?? '').toString();
+          if (nextEx.isNotEmpty) currentEx = nextEx;
           final state = toInt(next['upload_state']);
           final nextChannel = next['channel'];
           if (state != 1 || nextChannel is! Map) break;
@@ -935,7 +947,7 @@ class WeiyunClient {
       'speed': 4303,
     }));
     final resp = await _uploadDio.post(
-      _uploadUrl,
+      '$_uploadUrl?cmd=247122&g_tk=$gtk',
       data: FormData.fromMap({'json': json}),
       options: Options(headers: _uploadHeaders()),
       cancelToken: cancelToken,
@@ -1002,7 +1014,7 @@ class WeiyunClient {
       'upload': MultipartFile.fromBytes(bytes, filename: 'blob'),
     });
     final resp = await _uploadDio.post(
-      _uploadUrl,
+      '$_uploadUrl?cmd=247121&g_tk=$gtk',
       data: form,
       options: Options(headers: _uploadHeaders()),
       cancelToken: cancelToken,
