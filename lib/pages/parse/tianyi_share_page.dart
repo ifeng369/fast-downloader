@@ -40,6 +40,7 @@ class _TianyiSharePageState extends State<TianyiSharePage> {
   bool _selectMode = false;
   final Set<String> _selected = {};
   bool _busy = false;
+  int _autoDepth = 0;
 
   TianyiClient get _client => TianyiState.I.client;
 
@@ -96,6 +97,10 @@ class _TianyiSharePageState extends State<TianyiSharePage> {
           _currentFileId = fileId;
           _loading = false;
         });
+        await _autoResolve(
+          files.where((f) => f.isDir).toList(),
+          files.where((f) => !f.isDir).toList(),
+        );
       }
     } catch (e) {
       if (mounted) {
@@ -162,6 +167,22 @@ class _TianyiSharePageState extends State<TianyiSharePage> {
     }
   }
 
+  /// 单文件分享（或文件夹里只有一个文件）直接下载，不再停留在预览页。
+  Future<void> _autoResolve(
+    List<TianyiFile> dirs,
+    List<TianyiFile> files,
+  ) async {
+    if (files.length == 1 && dirs.isEmpty) {
+      await _downloadOne(files.first);
+      if (mounted) Navigator.of(context).maybePop();
+      return;
+    }
+    if (dirs.length == 1 && files.isEmpty && _autoDepth < 5) {
+      _autoDepth++;
+      await _openDir(dirs.first);
+    }
+  }
+
   Future<void> _downloadOne(TianyiFile file) async {
     setState(() {
       _selectMode = true;
@@ -217,7 +238,7 @@ class _TianyiSharePageState extends State<TianyiSharePage> {
     final colors = MiuixTheme.of(context).colors;
     return MiuixScaffold(
       topBar: MiuixTopAppBar(
-        title: _selectMode
+        title: _selected.isNotEmpty
             ? '已选 ${_selected.length} 项'
             : (_shareName.isNotEmpty ? _shareName : '天翼云盘分享'),
         navigationIcon: MiuixIconButton(
@@ -234,7 +255,7 @@ class _TianyiSharePageState extends State<TianyiSharePage> {
             size: 20,
           ),
         ),
-        actions: _selectMode
+        actions: _selected.isNotEmpty
             ? [
                 MiuixIconButton(
                   onPressed: _selectAll,
@@ -299,49 +320,63 @@ class _TianyiSharePageState extends State<TianyiSharePage> {
         separatorBuilder: (_, __) => const SizedBox(height: 10),
         itemBuilder: (context, index) {
           final f = _files[index];
+          final selected = _selected.contains(f.id);
           return AppCard(
             colors: appListCardColors(context),
             onPressed: () {
-              if (_selectMode) {
-                if (!f.isDir) _toggleSelect(f);
-              } else if (f.isDir) {
+              if (f.isDir) {
                 _openDir(f);
               } else {
-                _downloadOne(f);
+                _toggleSelect(f);
               }
             },
-            onLongPress: f.isDir ? null : () => _enterSelectMode(f),
-            child: Row(
-              children: [
-                FileIcon(isDir: f.isDir, name: f.name),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      MiuixText(f.name, maxLines: 2, overflow: TextOverflow.ellipsis),
-                      const SizedBox(height: 4),
-                      MiuixText(
-                        f.isDir ? '文件夹' : formatBytes(f.size),
-                        fontSize: 11,
-                        color: colors.onSurfaceSecondary,
-                      ),
-                    ],
+            child: Container(
+              padding: const EdgeInsets.all(12),
+              child: Row(
+                children: [
+                  FileIcon(isDir: f.isDir, name: f.name),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        MiuixText(
+                          f.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          color: colors.onSurfaceContainer,
+                          fontSize: 14,
+                          fontWeight: FontWeight.w400,
+                        ),
+                        const SizedBox(height: 4),
+                        MiuixText(
+                          f.isDir ? '文件夹' : formatBytes(f.size),
+                          fontSize: 12,
+                          color: colors.onSurfaceSecondary,
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-                if (_selectMode && !f.isDir)
-                  Checkbox(
-                    value: _selected.contains(f.id),
-                    onChanged: (_) => _toggleSelect(f),
+                  MiuixIcon(
+                    icon: f.isDir
+                        ? Icons.chevron_right_rounded
+                        : (selected
+                            ? Icons.check_circle_rounded
+                            : Icons.radio_button_unchecked_rounded),
+                    tint: !f.isDir && selected
+                        ? colors.primary
+                        : colors.onSurfaceSecondary,
+                    size: f.isDir ? 20 : 22,
                   ),
-              ],
+                ],
+              ),
             ),
           );
         },
             ),
           ),
         ),
-        if (_selectMode) _buildSelectBar(),
+        if (_selected.isNotEmpty) _buildSelectBar(),
       ],
     );
   }

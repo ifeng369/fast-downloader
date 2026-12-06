@@ -34,6 +34,7 @@ class _WeiyunSharePageState extends State<WeiyunSharePage> {
   String _currentDirName = '';
   final List<(String, String)> _stack = [];
   bool _loading = false;
+  int _autoDepth = 0;
   String? _error;
 
   bool _selectMode = false;
@@ -83,6 +84,7 @@ class _WeiyunSharePageState extends State<WeiyunSharePage> {
           _loading = false;
         });
       }
+      await _autoResolve(dirs, files);
     } catch (e) {
       if (mounted) {
         setState(() {
@@ -118,6 +120,7 @@ class _WeiyunSharePageState extends State<WeiyunSharePage> {
           _loading = false;
         });
       }
+      await _autoResolve(dirs, files);
     } catch (e) {
       if (mounted) {
         setState(() {
@@ -144,10 +147,38 @@ class _WeiyunSharePageState extends State<WeiyunSharePage> {
     _loadDir(key, name);
   }
 
+  /// 单文件分享（或文件夹里只有一个文件）直接下载，不再停留在预览页。
+  Future<void> _autoResolve(
+    List<Map<String, dynamic>> dirs,
+    List<Map<String, dynamic>> files,
+  ) async {
+    if (files.length == 1 && dirs.isEmpty) {
+      await _downloadOne(files.first);
+      if (mounted) Navigator.of(context).maybePop();
+      return;
+    }
+    if (dirs.length == 1 && files.isEmpty && _autoDepth < 5) {
+      _autoDepth++;
+      await _openDir(dirs.first);
+    }
+  }
+
   String _fileId(Map<String, dynamic> f) =>
       (f['file_id'] ?? f['file_path'] ?? '').toString();
-  String _fileName(Map<String, dynamic> f) =>
-      (f['file_name'] ?? 'file').toString();
+  String _fileName(Map<String, dynamic> f) {
+    final direct = (f['file_name'] ??
+            f['filename'] ??
+            f['file_nickname'] ??
+            f['name'] ??
+            '')
+        .toString();
+    if (direct.isNotEmpty) return direct;
+    // 个别接口只给 file_path，用最后一段兜底
+    final path = (f['file_path'] ?? '').toString();
+    if (path.isEmpty) return '未命名文件';
+    final idx = path.lastIndexOf('/');
+    return idx >= 0 ? path.substring(idx + 1) : path;
+  }
   String _displayName(Map<String, dynamic> f) {
     final name = _fileName(f);
     final path = (f['file_path'] ?? '').toString();
@@ -318,7 +349,7 @@ class _WeiyunSharePageState extends State<WeiyunSharePage> {
     final colors = MiuixTheme.of(context).colors;
     return MiuixScaffold(
       topBar: MiuixTopAppBar(
-        title: _selectMode
+        title: _selected.isNotEmpty
             ? '已选 ${_selected.length} 项'
             : (_currentDirName.isNotEmpty
                 ? _currentDirName
@@ -337,7 +368,7 @@ class _WeiyunSharePageState extends State<WeiyunSharePage> {
             size: 20,
           ),
         ),
-        actions: _selectMode
+        actions: _selected.isNotEmpty
             ? [
                 MiuixIconButton(
                   onPressed: _selectAll,
@@ -406,54 +437,68 @@ class _WeiyunSharePageState extends State<WeiyunSharePage> {
                 final f = isDirItem ? _dirs[index] : _files[index - _dirs.length];
                 final name = isDirItem ? _dirName(f) : _displayName(f);
                 final id = isDirItem ? _dirKey(f) : _fileId(f);
+                final selected = _selected.contains(id);
                 return AppCard(
                   colors: appListCardColors(context),
                   onPressed: () {
                     if (isDirItem) {
                       _openDir(f);
-                    } else if (_selectMode) {
-                      _toggleSelect(f);
                     } else {
-                      _downloadOne(f);
+                      _toggleSelect(f);
                     }
                   },
-                  onLongPress:
-                      isDirItem ? null : () => _enterSelectMode(f),
-                  child: Row(
-                    children: [
-                      FileIcon(
-                        isDir: isDirItem,
-                        name: isDirItem ? _dirName(f) : _fileName(f),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            MiuixText(name,
-                                maxLines: 2, overflow: TextOverflow.ellipsis),
-                            const SizedBox(height: 4),
-                            MiuixText(
-                              isDirItem ? '文件夹' : formatBytes(_fileSize(f)),
-                              fontSize: 11,
-                              color: colors.onSurfaceSecondary,
-                            ),
-                          ],
+                  child: Container(
+                    padding: const EdgeInsets.all(12),
+                    child: Row(
+                      children: [
+                        FileIcon(
+                          isDir: isDirItem,
+                          name: isDirItem ? _dirName(f) : _fileName(f),
                         ),
-                      ),
-                      if (_selectMode && !isDirItem)
-                        Checkbox(
-                          value: _selected.contains(id),
-                          onChanged: (_) => _toggleSelect(f),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              MiuixText(
+                                name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                color: colors.onSurfaceContainer,
+                                fontSize: 14,
+                                fontWeight: FontWeight.w400,
+                              ),
+                              const SizedBox(height: 4),
+                              MiuixText(
+                                isDirItem
+                                    ? '文件夹'
+                                    : formatBytes(_fileSize(f)),
+                                fontSize: 12,
+                                color: colors.onSurfaceSecondary,
+                              ),
+                            ],
+                          ),
                         ),
-                    ],
+                        MiuixIcon(
+                          icon: isDirItem
+                              ? Icons.chevron_right_rounded
+                              : (selected
+                                  ? Icons.check_circle_rounded
+                                  : Icons.radio_button_unchecked_rounded),
+                          tint: !isDirItem && selected
+                              ? colors.primary
+                              : colors.onSurfaceSecondary,
+                          size: isDirItem ? 20 : 22,
+                        ),
+                      ],
+                    ),
                   ),
                 );
               },
             ),
           ),
         ),
-        if (_selectMode) _buildSelectBar(),
+        if (_selected.isNotEmpty) _buildSelectBar(),
       ],
     );
   }
