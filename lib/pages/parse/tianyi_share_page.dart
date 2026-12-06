@@ -180,6 +180,8 @@ class _TianyiSharePageState extends State<TianyiSharePage> {
     if (dirs.length == 1 && files.isEmpty && _autoDepth < 5) {
       _autoDepth++;
       await _openDir(dirs.first);
+      // 自动进入的文件夹就是新的根目录，清空返回栈，避免要按两次返回才退出页面
+      _stack.clear();
     }
   }
 
