@@ -28,11 +28,6 @@ open class MainActivity : FlutterActivity() {
     private val GOPEED_CHANNEL = "quarklite.com/gopeed"
     private val SYS_CHANNEL = "quarklite.com/system"
     private val LIVE_CHANNEL = "quarklite.com/live"
-    private val QQ_CHANNEL = "quarklite.com/qqlogin"
-
-    /// QQ 登录诊断的请求码与挂起的结果回调
-    private val REQ_QQ_LOGIN = 9071
-    private var qqLoginResult: MethodChannel.Result? = null
 
     // 必须与 Dart 侧 DownloadNotifier._serviceNotificationId 保持一致：
     // 进度卡片用同一个 ID 覆盖前台服务通知，通知栏只留一条。
@@ -165,60 +160,6 @@ open class MainActivity : FlutterActivity() {
                     else -> result.notImplemented()
                 }
             }
-
-        // QQ 登录诊断：用 startActivityForResult 唤起 QQ，观察其是否回传登录结果。
-        // 普通 url_launcher 走 startActivity（无结果回调），QQ 只能打开 s_url，
-        // 表现就是「QQ 登录完成后回调到了浏览器」。
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, QQ_CHANNEL)
-            .setMethodCallHandler { call, result ->
-                when (call.method) {
-                    "startLogin" -> {
-                        val url = call.argument<String>("url") ?: ""
-                        if (url.isEmpty()) {
-                            result.error("EMPTY_URL", "url is empty", null)
-                        } else {
-                            startQqLogin(url, result)
-                        }
-                    }
-                    else -> result.notImplemented()
-                }
-            }
-    }
-
-    // ---------------- QQ 登录诊断 ----------------
-
-    private fun startQqLogin(url: String, result: MethodChannel.Result) {
-        if (qqLoginResult != null) {
-            result.error("BUSY", "qq login already running", null)
-            return
-        }
-        try {
-            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
-            qqLoginResult = result
-            startActivityForResult(intent, REQ_QQ_LOGIN)
-        } catch (e: Exception) {
-            qqLoginResult = null
-            result.error("ERROR", e.message, null)
-        }
-    }
-
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        if (requestCode == REQ_QQ_LOGIN) {
-            val pending = qqLoginResult
-            qqLoginResult = null
-            val payload = HashMap<String, Any?>()
-            payload["resultCode"] = resultCode
-            val extras = data?.extras
-            if (extras != null) {
-                for (key in extras.keySet()) {
-                    val value = extras.get(key)
-                    payload[key] = if (value is String) value else value?.toString()
-                }
-            }
-            pending?.success(payload)
-            return
-        }
-        super.onActivityResult(requestCode, resultCode, data)
     }
 
     // ---------------- 实时动态（Live Updates，Android 16+） ----------------

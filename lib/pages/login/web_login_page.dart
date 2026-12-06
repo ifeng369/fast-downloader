@@ -4,7 +4,6 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_miuix/miuix.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart';
@@ -372,59 +371,34 @@ class _WebLoginPageState extends State<WebLoginPage> {
     'alipay',
   };
 
-  /// 最近一次被拦截的 QQ 登录链接（诊断探针用）
-  String _lastQqUrl = '';
-
-  /// 诊断探针通道：用 startActivityForResult 唤起 QQ，验证 QQ 是否会把
-  /// 登录结果回传给调用方（回传则说明可继续做「QQ token → 微云登录态」）。
-  static const MethodChannel _qqChannel =
-      MethodChannel('quarklite.com/qqlogin');
+  /// 微云登录页里这些 scheme 只对应 QQ / 微信快速登录：
+  /// 授权在外部 App 完成后，系统会用默认浏览器打开回调页，登录态落在浏览器里，
+  /// WebView 和 App 都拿不到（实测 QQ 也不会回传 token），所以直接拦截并引导站内登录。
+  static const Set<String> _weiyunLoginSchemes = <String>{
+    'wtloginmqq',
+    'mqqapi',
+    'mqqapiv2',
+    'mqqwpa',
+    'mqq',
+    'qqconnect',
+    'weixin',
+    'weixinbridge',
+  };
 
   /// 外部 App 快捷登录统一入口。
   ///
-  /// 微云例外：QQ/微信授权完成后系统会用默认浏览器打开回调页，
-  /// WebView 和 App 都拿不到登录态（Cookie 在浏览器里），所以这里不转交，
-  /// 直接提示用户改用页面内的手机号验证码 / 账号密码登录。
+  /// 微云例外：QQ/微信快捷登录回调会落到浏览器，这里改用页面内登录；
+  /// 其余外部 scheme（如支付）仍正常转交。
   void _handleExternalScheme(String url) {
     if (_isWeiyun) {
-      _lastQqUrl = url;
-      _setStatus('QQ/微信快捷登录会跳到浏览器并丢失登录态，已拦截：请改用手机号验证码或账号密码登录');
-      MiuixToast.show('请使用手机号验证码或账号密码登录');
-      return;
-    }
-    _forwardExternal(url);
-  }
-
-  /// 诊断用：长按「完成登录」触发。仅在 Android 上有效。
-  Future<void> _probeQqLogin() async {
-    if (_lastQqUrl.isEmpty) {
-      _setStatus('请先在页面中点击 QQ 登录图标，再长按「完成登录」进行诊断');
-      return;
-    }
-    if (kIsWeb || !Platform.isAndroid) {
-      _setStatus('诊断探针仅在 Android 端可用');
-      return;
-    }
-    _setStatus('正在唤起 QQ 并等待回传结果…');
-    try {
-      final res = await _qqChannel.invokeMapMethod<String, dynamic>(
-        'startLogin',
-        <String, dynamic>{'url': _lastQqUrl},
-      );
-      if (res == null || res.isEmpty) {
-        _setStatus('QQ 未回传任何数据');
+      final scheme = Uri.tryParse(url)?.scheme.toLowerCase() ?? '';
+      if (_weiyunLoginSchemes.contains(scheme)) {
+        _setStatus('QQ/微信快捷登录会跳到浏览器并丢失登录态，请改用手机号验证码或账号密码登录');
+        MiuixToast.show('请使用手机号验证码或账号密码登录');
         return;
       }
-      final keys =
-          res.keys.where((k) => k != 'resultCode').take(6).join(', ');
-      final hasToken =
-          res.containsKey('access_token') || res.containsKey('openid');
-      _setStatus(hasToken
-          ? 'QQ 回传成功（$keys），可继续接入微云登录态换取'
-          : 'QQ 回传结果码 ${res['resultCode']}，未包含 token');
-    } catch (e) {
-      _setStatus('QQ 诊断失败：$e');
     }
+    _forwardExternal(url);
   }
 
   /// 把 WebView 无法处理的自定义 scheme 转交系统，由 QQ / 微信等 App 接管。
@@ -870,17 +844,14 @@ class _WebLoginPageState extends State<WebLoginPage> {
                         ),
                       )
                     else
-                      GestureDetector(
-                        onLongPress: _isWeiyun ? _probeQqLogin : null,
-                        child: MiuixTextButton(
-                          '完成登录',
-                          onPressed: () => _submit(),
-                          colors: MiuixButtonColors(
-                            color: colors.primary,
-                            disabledColor: colors.primary,
-                            contentColor: Colors.white,
-                            disabledContentColor: Colors.white,
-                          ),
+                      MiuixTextButton(
+                        '完成登录',
+                        onPressed: () => _submit(),
+                        colors: MiuixButtonColors(
+                          color: colors.primary,
+                          disabledColor: colors.primary,
+                          contentColor: Colors.white,
+                          disabledContentColor: Colors.white,
                         ),
                       ),
                   ],
