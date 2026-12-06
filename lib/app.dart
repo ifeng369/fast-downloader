@@ -386,7 +386,8 @@ class _RootPageState extends State<RootPage> {
                       selectedLabelTextStyle: TextStyle(color: primary, fontWeight: FontWeight.w600),
                       unselectedLabelTextStyle: TextStyle(color: onSurfaceVariant),
                       labelType: NavigationRailLabelType.all,
-                      leading: const SizedBox(height: 24),
+                      // 让第一个导航项与右侧页面大标题（PageTitleSliver 顶部 20 内边距）对齐
+                      leading: const SizedBox(height: 12),
                       destinations: [
                         for (var i = 0; i < navItems.length; i++)
                           NavigationRailDestination(
