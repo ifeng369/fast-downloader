@@ -144,6 +144,7 @@ class TianyiClient {
     final resp = await _dio.get(url,
         queryParameters: q,
         options: Options(headers: _headers(referer: referer, ua: ua), responseType: ResponseType.plain));
+    _mergeSetCookie(resp);
     return _decodeResponse(resp);
   }
 
@@ -151,7 +152,55 @@ class TianyiClient {
     final resp = await _dio.post(url,
         data: FormData.fromMap(data),
         options: Options(headers: _headers(referer: referer, ua: ua), contentType: 'application/x-www-form-urlencoded', responseType: ResponseType.plain));
+    _mergeSetCookie(resp);
     return _decodeResponse(resp);
+  }
+
+  /// 服务端在保活/访问时可能续期 `COOKIE_LOGIN_USER` 等 Cookie，
+  /// 把 Set-Cookie 合并回凭据，配合定时保活实现真正的「自动续期」。
+  void _mergeSetCookie(Response resp) {
+    final raw = resp.headers['set-cookie'];
+    if (raw == null || raw.isEmpty) return;
+    final cred = _credential;
+    if (cred == null || cred.cookie.isEmpty) return;
+    final map = <String, String>{};
+    for (final part in cred.cookie.split(';')) {
+      final t = part.trim();
+      if (t.isEmpty) continue;
+      final i = t.indexOf('=');
+      if (i <= 0) continue;
+      map[t.substring(0, i).trim()] = t.substring(i + 1);
+    }
+    var changed = false;
+    for (final line in raw) {
+      final first = line.split(';').first.trim();
+      final i = first.indexOf('=');
+      if (i <= 0) continue;
+      final key = first.substring(0, i).trim();
+      final value = first.substring(i + 1).trim();
+      if (key.isEmpty) continue;
+      if (map[key] != value) {
+        map[key] = value;
+        changed = true;
+      }
+    }
+    if (!changed) return;
+    _credential = TianyiCredential(
+      cookie: map.entries.map((e) => '${e.key}=${e.value}').join('; '),
+      browserId: cred.browserId,
+      nickname: cred.nickname,
+    );
+  }
+
+  /// 是否为登录态失效类错误（需要用户重新登录）。
+  static bool isAuthError(Object error) {
+    if (error is! TianyiException) return false;
+    final code = error.code ?? '';
+    if (code == '401' || code == '403' || code == 'InvalidSessionKey') {
+      return true;
+    }
+    final msg = error.message;
+    return msg.contains('登录已过期') || msg.contains('未登录');
   }
 
   Map<String, dynamic> _decodeResponse(Response resp) {

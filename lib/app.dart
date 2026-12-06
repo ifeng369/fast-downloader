@@ -192,6 +192,12 @@ class _QuarkLiteAppState extends State<QuarkLiteApp>
                 canPop: false,
                 onPopInvokedWithResult: (didPop, result) {
                   if (didPop) return;
+                  // 左侧导航栏模式下，先退出内容区里压栈的页面（如网盘），再最小化
+                  final contentNav = contentNavigatorKey.currentState;
+                  if (contentNav != null && contentNav.canPop()) {
+                    contentNav.pop();
+                    return;
+                  }
                   _minimizeToBackground();
                 },
                 child: RootPage(snackbarHost: _snackbarHost),
@@ -226,6 +232,10 @@ class SnackbarRegistry {
   SnackbarRegistry._();
   static MiuixSnackbarHostState globalHost = MiuixSnackbarHostState();
 }
+
+/// 左侧导航栏常驻时的「内容区导航器」：
+/// 进入网盘、登录页等页面时压在这个导航器里，左侧导航栏不会被新路由盖住。
+final GlobalKey<NavigatorState> contentNavigatorKey = GlobalKey<NavigatorState>();
 
 /// 路由切换时关掉顶部提示，保证提示只停留在触发操作的那个页面。
 class _ToastRouteObserver extends NavigatorObserver {
@@ -307,6 +317,11 @@ class RootPage extends StatefulWidget {
 class _RootPageState extends State<RootPage> {
   int _index = 0;
 
+  /// 与 [_index] 同步：内容区嵌套导航的根页面靠它刷新当前 Tab，
+  /// 避免 root 重建后嵌套路由持有旧闭包导致切 Tab 不刷新。
+  final ValueNotifier<int> _tabIndex = ValueNotifier<int>(0);
+  final _ToastRouteObserver _contentObserver = _ToastRouteObserver();
+
   static const _pages = [
     ParsePage(),
     DriveHubPage(),
@@ -323,7 +338,21 @@ class _RootPageState extends State<RootPage> {
   @override
   void dispose() {
     ShareInbox.tabRequest.removeListener(_onTabRequest);
+    _tabIndex.dispose();
     super.dispose();
+  }
+
+  /// 切页签：先退回内容区根页面，避免网盘等子页面一直压在最上层。
+  void _selectTab(int i) {
+    MiuixToast.dismiss();
+    final nav = contentNavigatorKey.currentState;
+    if (nav != null && nav.canPop()) {
+      nav.popUntil((route) => route.isFirst);
+    }
+    if (i != _index) {
+      setState(() => _index = i);
+      _tabIndex.value = i;
+    }
   }
 
   /// 外部（分享接收）请求切换页签
@@ -332,6 +361,7 @@ class _RootPageState extends State<RootPage> {
     if (i != _index && mounted) {
       MiuixToast.dismiss();
       setState(() => _index = i);
+      _tabIndex.value = i;
     }
   }
 
@@ -375,10 +405,7 @@ class _RootPageState extends State<RootPage> {
                   children: [
                     NavigationRail(
                       selectedIndex: _index,
-                      onDestinationSelected: (i) {
-                        if (i != _index) MiuixToast.dismiss();
-                        setState(() => _index = i);
-                      },
+                      onDestinationSelected: _selectTab,
                       backgroundColor: surface,
                       indicatorColor: primary.withValues(alpha: 0.12),
                       selectedIconTheme: IconThemeData(color: primary),
@@ -398,7 +425,7 @@ class _RootPageState extends State<RootPage> {
                       ],
                     ),
                     VerticalDivider(width: 1, color: outlineVariant),
-                    Expanded(child: content),
+                    Expanded(child: _buildContentNavigator()),
                   ],
                 ),
                 if (defaultTargetPlatform == TargetPlatform.windows)
@@ -428,10 +455,7 @@ class _RootPageState extends State<RootPage> {
               ),
               child: NavigationBar(
                 selectedIndex: _index,
-                onDestinationSelected: (i) {
-                  if (i != _index) MiuixToast.dismiss();
-                  setState(() => _index = i);
-                },
+                onDestinationSelected: _selectTab,
                 backgroundColor: surface,
                 indicatorColor: primary.withValues(alpha: 0.12),
                 destinations: [
@@ -449,6 +473,22 @@ class _RootPageState extends State<RootPage> {
       },
     ),
   );
+  }
+
+  /// 左侧导航栏模式下，页面栈放在内容区内部，导航栏始终可见。
+  Widget _buildContentNavigator() {
+    return Navigator(
+      key: contentNavigatorKey,
+      observers: [_contentObserver],
+      onGenerateRoute: (settings) => MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => ValueListenableBuilder<int>(
+          valueListenable: _tabIndex,
+          builder: (_, index, __) =>
+              IndexedStack(index: index, children: _pages),
+        ),
+      ),
+    );
   }
 
   Widget _navIcon(int index, IconData icon, bool selected) {

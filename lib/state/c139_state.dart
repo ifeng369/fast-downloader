@@ -23,6 +23,10 @@ class C139State extends ChangeNotifier {
   bool _ready = false;
   bool _validating = false;
   final Completer<void> _initCompleter = Completer<void>();
+  Timer? _keepAlive;
+
+  /// 保活间隔：139 Cookie 到期前每 6 小时探活并回写 Cookie。
+  static const Duration _keepAliveInterval = Duration(hours: 6);
 
   C139State._();
 
@@ -46,6 +50,7 @@ class C139State extends ChangeNotifier {
       AppLogger.I.e('c139', '恢复登录态失败: $e');
     }
     if (!_initCompleter.isCompleted) _initCompleter.complete();
+    if (client.hasLogin) _startKeepAlive();
     notifyListeners();
   }
 
@@ -67,6 +72,7 @@ class C139State extends ChangeNotifier {
         return '登录态无效或已过期，请重新复制 Cookie';
       }
       await _write(_kCookie, value);
+      _startKeepAlive();
       AppLogger.I.i('c139', '登录成功 ${client.accountLabel}');
       return null;
     } catch (e) {
@@ -79,6 +85,8 @@ class C139State extends ChangeNotifier {
   }
 
   Future<void> logout() async {
+    _keepAlive?.cancel();
+    _keepAlive = null;
     client.clear();
     try {
       await _secure.delete(key: _kCookie);
@@ -90,6 +98,42 @@ class C139State extends ChangeNotifier {
     await WebCookies.clear();
     AppLogger.I.i('c139', '已退出登录');
     notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _keepAlive?.cancel();
+    _keepAlive = null;
+    super.dispose();
+  }
+
+  // ---------------- 自动续期 ----------------
+
+  void _startKeepAlive() {
+    _keepAlive?.cancel();
+    if (!client.hasLogin) return;
+    _keepAlive = Timer.periodic(_keepAliveInterval, (_) => _keepAliveTick());
+  }
+
+  /// 定时探活：列一次根目录触发服务端刷新 Cookie 并回写；
+  /// 真正失效则登出，避免界面显示「已登录」但所有请求都失败。
+  Future<void> _keepAliveTick() async {
+    if (!client.hasLogin) {
+      _keepAlive?.cancel();
+      return;
+    }
+    try {
+      await client.listFiles(C139Client.rootId);
+      await _write(_kCookie, client.cookie);
+      AppLogger.I.i('c139', '登录态保活成功');
+    } catch (e) {
+      if (C139Client.isAuthError(e)) {
+        AppLogger.I.w('c139', '登录态已过期，自动登出: $e');
+        await logout();
+      } else {
+        AppLogger.I.w('c139', '保活失败（网络/服务异常）: $e');
+      }
+    }
   }
 
   Future<String> _read(String key) async {

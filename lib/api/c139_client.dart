@@ -473,6 +473,7 @@ class C139Client {
       ),
       cancelToken: cancelToken,
     );
+    _mergeSetCookie(resp);
     final raw = resp.data;
     Map<String, dynamic> map;
     if (raw == null || (raw is String && raw.trim().isEmpty)) {
@@ -752,5 +753,46 @@ class C139Client {
       AppLogger.I.w('c139', '登录态校验失败: $e');
       return false;
     }
+  }
+
+  /// 是否为登录态失效类错误（需要用户重新登录）。
+  static bool isAuthError(Object error) {
+    if (error is! C139Exception) return false;
+    final code = error.code;
+    if (code == '200000401' || code == '200000403' || code == '401' || code == '403') {
+      return true;
+    }
+    final msg = error.message;
+    return msg.contains('登录态') || msg.contains('登录已过期') || msg.contains('重新登录');
+  }
+
+  /// 服务端可能在访问时刷新 Cookie（如 authorization / auth_token），
+  /// 合并 Set-Cookie 以便定时保活真正延长登录态。
+  void _mergeSetCookie(Response resp) {
+    final raw = resp.headers['set-cookie'];
+    if (raw == null || raw.isEmpty) return;
+    final map = <String, String>{};
+    for (final part in _cookie.split(';')) {
+      final t = part.trim();
+      if (t.isEmpty) continue;
+      final i = t.indexOf('=');
+      if (i <= 0) continue;
+      map[t.substring(0, i).trim()] = t.substring(i + 1);
+    }
+    var changed = false;
+    for (final line in raw) {
+      final first = line.split(';').first.trim();
+      final i = first.indexOf('=');
+      if (i <= 0) continue;
+      final key = first.substring(0, i).trim();
+      final value = first.substring(i + 1).trim();
+      if (key.isEmpty) continue;
+      if (map[key] != value) {
+        map[key] = value;
+        changed = true;
+      }
+    }
+    if (!changed) return;
+    _cookie = map.entries.map((e) => '${e.key}=${e.value}').join('; ');
   }
 }
