@@ -28,6 +28,7 @@ abstract interface class DownloadClient {
     String? downloadDir,
     int? maxRunning,
     int? connections,
+    List<String>? btTrackers,
   });
 
   Future<Map<String, dynamic>> getConfig();

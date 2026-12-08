@@ -7,6 +7,7 @@ import 'package:flutter_foreground_task/flutter_foreground_task.dart';
 import 'package:flutter_miuix/miuix.dart';
 
 import 'core/auto_updater.dart';
+import 'core/bt_tracker_updater.dart';
 import 'core/gopeed/gopeed_boot.dart';
 import 'core/gopeed/gopeed_models.dart';
 import 'core/notify/download_notifier.dart';
@@ -137,6 +138,7 @@ class _QuarkLiteAppState extends State<QuarkLiteApp>
         maxRunning: AppState.I.maxRunning,
         connections: AppState.I.connectionBudget,
       );
+      unawaited(BtTrackerUpdater.refreshAndApply());
     } catch (e) {
       AppLogger.I.e('app', '后台启动引擎失败: $e');
     }

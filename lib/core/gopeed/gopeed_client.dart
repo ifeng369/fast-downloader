@@ -97,21 +97,30 @@ class GopeedClient implements DownloadClient {
     await _dio.put('/tasks/pause', queryParameters: {'id': ids});
   }
 
-  /// 全局配置：下载目录 / 并发任务数 / HTTP 连接数（先读取再合并，避免覆盖其他设置）
+  /// 全局配置：下载目录 / 并发任务数 / HTTP 连接数 / BT tracker 列表
+  /// （先读取再合并，避免覆盖其他设置）
   @override
   Future<void> updateConfig({
     String? downloadDir,
     int? maxRunning,
     int? connections,
+    List<String>? btTrackers,
   }) async {
     var data = await getConfig();
     if (downloadDir != null) data['downloadDir'] = downloadDir;
     if (maxRunning != null) data['maxRunning'] = maxRunning;
+    final protocol = (data['protocolConfig'] as Map?)?.cast<String, dynamic>() ?? {};
     if (connections != null) {
-      final protocol = (data['protocolConfig'] as Map?)?.cast<String, dynamic>() ?? {};
       final http = (protocol['http'] as Map?)?.cast<String, dynamic>() ?? {};
       http['connections'] = connections;
       protocol['http'] = http;
+    }
+    if (btTrackers != null) {
+      final bt = (protocol['bt'] as Map?)?.cast<String, dynamic>() ?? {};
+      bt['trackers'] = btTrackers;
+      protocol['bt'] = bt;
+    }
+    if (connections != null || btTrackers != null) {
       data['protocolConfig'] = protocol;
     }
     final resp = await _dio.put('/config', data: data);

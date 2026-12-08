@@ -249,6 +249,7 @@ class IosBackgroundDownloadClient implements DownloadClient {
     String? downloadDir,
     int? maxRunning,
     int? connections,
+    List<String>? btTrackers,
   }) async {
     if (maxRunning != null) {
       _maxRunning = maxRunning.clamp(1, 32).toInt();
